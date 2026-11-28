@@ -49,6 +49,9 @@ marker_samples = [
     (True, True, "// FUNCTION: OMNI 0x12345678"),
     (True, True, "// FUNCTION: LEG01 0x12345678"),
     (True, False, "// FUNCTION: hello 0x12345678"),
+    # Underscore allowed in module name
+    (True, True, "// FUNCTION: CARMA2_HW 0x12345678"),
+    (True, False, "// FUNCTION: carma2_hw 0x12345678"),
     # Not close enough to match
     (False, False, "// FUNCTION: ISLE0x12345678"),
     (False, False, "// FUNCTION: 0x12345678"),
