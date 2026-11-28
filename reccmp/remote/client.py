@@ -42,7 +42,7 @@ def daemon_get(url: str) -> tuple[int, bytes]:
     """Wait for the daemon to be ready, then return the status and body for the URL.
     Raises DaemonUnreachable if the daemon stops responding.
     Raises DaemonError with the daemon's message if the daemon had an error."""
-    waited = False
+    last_reason = None
     while True:
         # No timeout: the daemon may take a long time to build a report.
         # A daemon that is not running refuses the connection right away.
@@ -54,9 +54,10 @@ def daemon_get(url: str) -> tuple[int, bytes]:
         if status == 500:
             raise DaemonError(body.decode("utf-8", errors="replace"))
 
-        if not waited:
-            waited = True
-            logger.info("Waiting for server...")
+        reason = body.decode("utf-8", errors="replace")
+        if reason != last_reason:
+            last_reason = reason
+            logger.info(reason)
 
         time.sleep(1)
 

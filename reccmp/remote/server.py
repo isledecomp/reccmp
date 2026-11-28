@@ -6,12 +6,10 @@ import time
 import traceback
 from collections.abc import AsyncIterator
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from aiohttp import (
     web,
 )
 from pydantic import TypeAdapter
-from watchfiles import awatch
 from reccmp.compare import Compare
 from reccmp.compare.db import ReccmpEntity
 from reccmp.types import EntityType
@@ -26,6 +24,7 @@ from reccmp.project.detect import (
 )
 from .registry import register_daemon
 from .shared import DaemonReady
+from .watch import TargetWatcher, WatchEvent
 
 logger = logging.getLogger(__name__)
 
@@ -34,41 +33,100 @@ class DaemonStatus(enum.Enum):
     READY = enum.auto()
     BUILDING = enum.auto()
     FAILED = enum.auto()
+    STALE = enum.auto()
+
+
+class BuildState(enum.Enum):
+    READY = enum.auto()
+    STALE = enum.auto()
+    PENDING = enum.auto()
+    FAILED = enum.auto()
 
 
 class DaemonApp:
     # pylint:disable=too-many-instance-attributes
     target: RecCmpTarget
-    status: DaemonStatus
+    watcher: TargetWatcher
+    build: BuildState
+    reccmp_running: bool
     reccmp: Compare
     report: ReccmpStatusReport | None
-    error: str | None
+    reccmp_error: str | None
+    watch_error: str | None
     last_update: float
     stop: asyncio.Event
-    reset_requested: asyncio.Event
-    _executor: ThreadPoolExecutor
+    reccmp_requested: asyncio.Event
+    executor: ThreadPoolExecutor
 
-    def __init__(self, target: RecCmpTarget):
-        # TODO: Report staleness if we are recalculating this target.
+    def __init__(self, project: RecCmpProject, target: RecCmpTarget):
         self.target = target
-        self.status = DaemonStatus.BUILDING
+        self.watcher = TargetWatcher(project, target)
+        self.build = BuildState.PENDING
+        self.reccmp_running = False
         self.report = None
-        self.error = None
+        self.reccmp_error = None
+        self.watch_error = None
         self.last_update = time.monotonic()
         self.stop = asyncio.Event()
-        self.reset_requested = asyncio.Event()
+        self.reccmp_requested = asyncio.Event()
         self.executor = ThreadPoolExecutor(max_workers=1)
 
     MAX_IDLE_S = 600
     """Idle timeout."""
 
+    @property
+    def status(self) -> DaemonStatus:
+        if self.watch_error is not None:
+            return DaemonStatus.FAILED
+
+        if self.build is BuildState.FAILED:
+            return DaemonStatus.FAILED
+
+        if self.reccmp_running or self.reccmp_requested.is_set():
+            return DaemonStatus.BUILDING
+
+        if self.build in (BuildState.STALE, BuildState.PENDING):
+            return DaemonStatus.STALE
+
+        if self.reccmp_error is not None:
+            return DaemonStatus.FAILED
+
+        return DaemonStatus.READY
+
+    @property
+    def status_text(self) -> str:
+        if self.status is DaemonStatus.BUILDING:
+            return "Analyzing binaries..."
+
+        if self.build is BuildState.STALE:
+            return "Waiting for recompile..."
+
+        return "Waiting for build output..."
+
+    @property
+    def error(self) -> str | None:
+        if self.watch_error is not None:
+            return self.watch_error
+
+        if self.build is BuildState.FAILED:
+            return self.watcher.error
+
+        return self.reccmp_error
+
     def request_stop(self):
         self.stop.set()
 
-    def request_reset(self):
-        """Rebuild the reccmp core when the reset worker is free.
+    def request_reccmp(self):
+        """Rebuild the reccmp core when the reccmp worker is free.
         If we are already rebuilding, combine any rebuild requests into one."""
-        self.reset_requested.set()
+        self.reccmp_requested.set()
+
+    def rerun(self):
+        """Attempt a reccmp rebuild regardless of the current state."""
+        if self.build in (BuildState.STALE, BuildState.PENDING):
+            self.build = BuildState.READY
+
+        self.request_reccmp()
 
     def bump(self):
         """Keep this session active if a file just changed or the user requested some data."""
@@ -91,7 +149,7 @@ class DaemonApp:
                 # Don't stop yet. Check no-activity timeout on the next pass.
                 pass
 
-    def reset(self):
+    def run_reccmp(self):
         self.reccmp = Compare.from_target(self.target)
         self.report = None
 
@@ -145,60 +203,79 @@ class DaemonApp:
         loop = asyncio.get_running_loop()
         return await loop.run_in_executor(self.executor, self.get_entity, addr)
 
-    async def reset_worker(self):
-        """Rebuild the reccmp internal structures when a reset is requested."""
+    async def reccmp_worker(self):
+        """Rebuild the reccmp internal structures when a reccmp run is requested."""
         try:
             while True:
                 # TODO: Interrupt reccmp core here when this becomes possible.
-                await self.reset_requested.wait()
-                self.reset_requested.clear()
-                self.status = DaemonStatus.BUILDING
+                await self.reccmp_requested.wait()
+                self.reccmp_running = True
+                self.reccmp_requested.clear()
                 loop = asyncio.get_running_loop()
                 try:
-                    await loop.run_in_executor(self.executor, self.reset)
+                    await loop.run_in_executor(self.executor, self.run_reccmp)
                 except Exception:  # pylint: disable=broad-exception-caught
                     # Keep the daemon running so the next recompile can try again.
                     logger.exception("Failed to create the reccmp core")
                     # Save the error for HTTP requests received until we can successfully rebuild.
-                    self.error = traceback.format_exc()
-                    self.status = DaemonStatus.FAILED
+                    self.reccmp_error = traceback.format_exc()
                 else:
-                    self.error = None
-                    self.status = DaemonStatus.READY
+                    self.reccmp_error = None
+                finally:
+                    self.reccmp_running = False
         except asyncio.CancelledError:
             pass
 
-    async def recompile_worker(self):
-        """Watch for changes to recomp artifacts.
-        When we detect a recompile, update reccmp's internal structures."""
-        watched = {
-            self.target.recompiled_path.resolve(),
-            self.target.recompiled_pdb.resolve(),
-        }
-        changed: set[Path] = set()
+    def handle_watch_event(self, event: WatchEvent):
+        if event is WatchEvent.CONFIG_FAILED:
+            self.build = BuildState.FAILED
+
+        elif event is WatchEvent.CONFIG_CHANGED:
+            self.build = BuildState.PENDING
+            self.target = self.watcher.target
+            logger.info("Config changed.")
+
+        elif self.build is BuildState.FAILED:
+            return
+
+        elif event is WatchEvent.BUILD_STALE:
+            self.build = BuildState.STALE
+
+        elif event is WatchEvent.ARTIFACT_CHANGED:
+            self.build = BuildState.PENDING
+
+        elif event is WatchEvent.BUILD_CURRENT:
+            # The exe and pdb only count as a recompile if written after the code change.
+            if self.build is not BuildState.PENDING:
+                return
+            self.build = BuildState.READY
+            logger.info("Recompiled. Rebuilding...")
+            self.request_reccmp()
+
+        elif event is WatchEvent.DATA_CHANGED:
+            if self.build is not BuildState.READY:
+                # Wait for the recompile if there is one coming. The reccmp run will read the data then.
+                return
+            logger.info("Data source changed. Rebuilding...")
+            self.request_reccmp()
+
+    async def watch_worker(self):
+        """Update reccmp's internal structures when the target's files change."""
         try:
-            # Wait for the dust to settle: no writes to watched files after 1 second.
-            async for changes in awatch(
-                *watched,
-                rust_timeout=1000,
-                yield_on_timeout=True,
-            ):
-                if changes:
-                    self.bump()
-                    changed.update(Path(path).resolve() for _, path in changes)
-                elif changed >= watched:
-                    # Both files changed.
-                    changed.clear()
-                    logger.info("Rebuilding...")
-                    self.request_reset()
+            async for event in self.watcher.events():
+                self.handle_watch_event(event)
+                self.bump()
         except asyncio.CancelledError:
             pass
+        except Exception:  # pylint: disable=broad-exception-caught
+            logger.exception("The file watcher stopped")
+            self.watch_error = traceback.format_exc()
 
     @contextlib.asynccontextmanager
     async def running(self) -> AsyncIterator[None]:
         tasks = [
-            asyncio.create_task(self.reset_worker()),
-            asyncio.create_task(self.recompile_worker()),
+            asyncio.create_task(self.reccmp_worker()),
+            asyncio.create_task(self.watch_worker()),
         ]
         try:
             yield
@@ -229,7 +306,7 @@ async def handle_report(request):
         raise web.HTTPInternalServerError(text=state.error)
 
     if state.status is not DaemonStatus.READY:
-        raise web.HTTPServiceUnavailable()
+        raise web.HTTPServiceUnavailable(text=state.status_text)
 
     diff_included = request.query.get("diffs", "0") != "0"
     library_included = request.query.get("library", "1") != "0"
@@ -238,7 +315,7 @@ async def handle_report(request):
 
 
 async def handle_rerun(request):
-    request.app[STATE_KEY].request_reset()
+    request.app[STATE_KEY].rerun()
     return web.HTTPNoContent()
 
 
@@ -249,7 +326,7 @@ async def handle_addr(request):
         raise web.HTTPInternalServerError(text=state.error)
 
     if state.status is not DaemonStatus.READY:
-        raise web.HTTPServiceUnavailable()
+        raise web.HTTPServiceUnavailable(text=state.status_text)
 
     int_addr = int(request.match_info["addr"])
 
@@ -300,8 +377,7 @@ async def traceback_on_error(request, handler):
 
 
 async def server_main(project: RecCmpProject, target: RecCmpTarget, port: int):
-    state = DaemonApp(target)
-    state.request_reset()
+    state = DaemonApp(project, target)
 
     app = web.Application(middlewares=[bump_timeout, traceback_on_error])
     app[STATE_KEY] = state
