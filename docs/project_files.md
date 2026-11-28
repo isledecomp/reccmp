@@ -30,3 +30,16 @@ targets:
 ```
 
 This tells the Ghidra import script to ignore certain types and functions.
+
+### Project options
+
+Options under the top-level `options` heading apply to every target:
+
+```yml
+options:
+  legacy-pdb-parser: true
+targets:
+  ...
+```
+
+* `legacy-pdb-parser`: The "legacy" parser reads data from PDBs using [`cvdump.exe`](https://github.com/microsoft/microsoft-pdb). The modern parser reads the PDB data structures directly and is faster.

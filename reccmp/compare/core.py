@@ -17,7 +17,7 @@ from reccmp.formats import (
     TextFile,
     detect_image,
 )
-from reccmp.cvdump import Cvdump, TypesDb, CvdumpAnalysis
+from reccmp.cvdump import Cvdump, HybridCvdump, TypesDb, CvdumpAnalysis
 from reccmp.analysis import find_pointers
 from reccmp.types import EntityType, ImageId
 from reccmp.compare.event import (
@@ -272,8 +272,9 @@ class Compare:
         recompfile = detect_image(filepath=target.recompiled_path)
 
         logger.info("Parsing %s ...", target.recompiled_pdb)
+        cvdump_class = Cvdump if target.options.legacy_pdb_parser else HybridCvdump
         cvdump = (
-            Cvdump(str(target.recompiled_pdb))
+            cvdump_class(str(target.recompiled_pdb))
             .lines()
             .globals()
             .publics()

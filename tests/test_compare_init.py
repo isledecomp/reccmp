@@ -41,12 +41,12 @@ def test_nested_paths(source_dir: Path):
     )
 
     # Patch detect_image: don't open the file, just return a RawImage
-    # Patch Cvdump.run: don't subprocess.run, just return an empty Cvdump result
+    # Patch HybridCvdump.run: don't subprocess.run, just return an empty Cvdump result
     with (
         patch(
             "reccmp.compare.core.detect_image", new=lambda **_: RawImage.from_memory()
         ),
-        patch("reccmp.compare.core.Cvdump.run", new=lambda _: CvdumpParser()),
+        patch("reccmp.compare.core.HybridCvdump.run", new=lambda _: CvdumpParser()),
     ):
         c = Compare.from_target(target)
 
