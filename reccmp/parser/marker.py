@@ -41,7 +41,7 @@ markerRegex = re.compile(
 
 
 markerExactRegex = re.compile(
-    r"//+ (?P<type>[A-Z]+): (?P<module>[A-Z0-9]+) (?P<offset>0x[a-f0-9]+)(?: (?P<extra>\S.+\S))?(?:\n|$)"
+    r"//+ (?P<type>[A-Z]+): (?P<module>[A-Z0-9_]+) (?P<offset>0x[a-f0-9]+)(?: (?P<extra>\S.+\S))?(?:\n|$)"
 )
 
 
