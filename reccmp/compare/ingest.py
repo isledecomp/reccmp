@@ -103,7 +103,7 @@ def load_cvdump(cvdump_analysis: CvdumpAnalysis, db: EntityDb, recomp_bin: PEIma
                     assert isinstance(sym.data_type.key, int)
                     batch.set(ImageId.RECOMP, sym.addr, data_type=sym.data_type.key)
 
-                if sym.static_var:
+                if sym.static_fn_var:
                     batch.set(ImageId.RECOMP, sym.addr, static_var=True)
 
                 if sym.parent_function is not None:

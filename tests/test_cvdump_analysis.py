@@ -130,7 +130,7 @@ def test_static_var_in_proc(binfile: PEImage):
     node = get_node(analysis, binfile.get_abs_addr(3, 0x3D908))
     assert node.node_type == EntityType.DATA
     assert node.friendly_name == "return_val"
-    assert node.static_var is True
+    assert node.static_fn_var is True
     assert node.parent_function == binfile.get_abs_addr(1, 0x3EF00)
 
 
@@ -151,7 +151,7 @@ def test_static_var_in_publics(binfile: PEImage):
     node = get_node(analysis, binfile.get_abs_addr(3, 0x10))
     assert node.node_type == EntityType.DATA
     assert node.friendly_name == "g_startupDelay"
-    assert node.static_var is True
+    assert node.static_fn_var is True
     assert node.parent_function == binfile.get_abs_addr(1, 0x1C20)
 
 
@@ -171,7 +171,7 @@ def test_static_var_in_publics_back_references(binfile: PEImage):
     analysis = CvdumpAnalysis(parser, binfile)
 
     node = get_node(analysis, binfile.get_abs_addr(3, 0x10))
-    assert node.static_var is True
+    assert node.static_fn_var is True
     assert node.parent_function == binfile.get_abs_addr(1, 0x1C20)
 
 
@@ -191,7 +191,7 @@ def test_static_var_in_publics_no_parent(binfile: PEImage):
 
     node = get_node(analysis, binfile.get_abs_addr(3, 0x10))
     assert node.friendly_name == "g_setBufferCount"
-    assert node.static_var is True
+    assert node.static_fn_var is True
     assert node.parent_function is None
 
 
@@ -209,5 +209,5 @@ def test_variable_in_publics_not_static_var(binfile: PEImage, name: str):
     analysis = CvdumpAnalysis(parser, binfile)
 
     node = get_node(analysis, binfile.get_abs_addr(3, 0x10))
-    assert node.static_var is False
+    assert node.static_fn_var is False
     assert node.parent_function is None

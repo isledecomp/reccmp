@@ -93,7 +93,7 @@ class CvdumpNode:
     # Preliminary - only used for non-static variables at the moment
     data_type: TypeInfo | None = None
     # True for static local variables with function scope.
-    static_var: bool = False
+    static_fn_var: bool = False
     # The address of the function where the static variable is declared, if known.
     parent_function: int | None = None
 
@@ -176,7 +176,7 @@ def _set_static_variables_from_publics(nodes: Iterable[CvdumpNode]):
     for node, function_name, variable_name in static_publics:
         node.node_type = EntityType.DATA
         node.friendly_name = variable_name
-        node.static_var = True
+        node.static_fn_var = True
         node.parent_function = demangled_publics.get(function_name)
 
 
@@ -315,7 +315,7 @@ class CvdumpAnalysis:
                         node_dict[key] = CvdumpNode(v.section, v.offset, key)
                     node_dict[key].node_type = EntityType.DATA
                     node_dict[key].friendly_name = v.name
-                    node_dict[key].static_var = True
+                    node_dict[key].static_fn_var = True
                     node_dict[key].parent_function = func_key
                     try:
                         v_info = parser.types.get(v.type)
