@@ -26,15 +26,10 @@ def start_daemon_background(
     command = [
         sys.executable,
         "-m",
-        "reccmp.tools.daemon",
-        "start",
-        "--foreground",
-        "--target",
+        "reccmp.remote.server",
         target.target_id,
+        str(port or 0),
     ]
-
-    if port is not None:
-        command += ["--port", str(port)]
 
     creationflags = 0
     if sys.platform == "win32":

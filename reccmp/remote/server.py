@@ -2,9 +2,11 @@ import asyncio
 import contextlib
 import enum
 import logging
+import sys
 import time
 import traceback
 from collections.abc import AsyncIterator
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from aiohttp import (
     web,
@@ -415,3 +417,13 @@ async def server_main(project: RecCmpProject, target: RecCmpTarget, port: int):
         logger.info("Exiting...")
         registry_path.unlink(missing_ok=True)
         await runner.cleanup()
+
+
+def run_daemon(target_id: str, port: int):
+    project = RecCmpProject.from_directory(Path.cwd(), alert=False)
+    target = project.get(target_id)
+    asyncio.run(server_main(project, target, port))
+
+
+if __name__ == "__main__":
+    run_daemon(sys.argv[1], int(sys.argv[2]))

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 
 import argparse
-import asyncio
 import enum
 import logging
 from pathlib import Path
@@ -98,9 +97,9 @@ def main():
 
     if args.foreground:
         # pylint: disable-next=import-outside-toplevel
-        from reccmp.remote.server import server_main
+        from reccmp.remote.server import run_daemon
 
-        asyncio.run(server_main(project, target, args.port or 0))
+        run_daemon(target.target_id, args.port or 0)
         return
 
     client = start_daemon_background(project, target, port=args.port)
