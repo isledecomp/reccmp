@@ -94,6 +94,14 @@ def load_cvdump(cvdump_analysis: CvdumpAnalysis, db: EntityDb, recomp_bin: PEIma
                     assert isinstance(sym.data_type.key, int)
                     batch.set(ImageId.RECOMP, sym.addr, data_type=sym.data_type.key)
 
+                if sym.static_fn_var:
+                    batch.set(ImageId.RECOMP, sym.addr, static_var=True)
+
+                if sym.parent_function is not None:
+                    batch.set(
+                        ImageId.RECOMP, sym.addr, parent_function=sym.parent_function
+                    )
+
 
 def load_cvdump_lines(
     cvdump_analysis: CvdumpAnalysis, lines_db: LinesDb, recomp_bin: PEImage
