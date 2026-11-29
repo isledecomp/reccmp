@@ -7,6 +7,7 @@ from reccmp.parser.marker import MarkerType
 from .parser_helpers import (
     AnnotationType,
     NAME_ANNOTATIONS,
+    PARTIAL_ANNOTATIONS,
     completion_token,
     xfail_param,
 )
@@ -96,3 +97,27 @@ def test_enclosing_scope(
 
     # No warnings.
     assert not parser.alerts
+
+
+@pytest.mark.parametrize("marker_type, annotation_type", PARTIAL_ANNOTATIONS)
+def test_invalid_marker_is_not_name(
+    parser: DecompParser, marker_type: MarkerType, annotation_type: AnnotationType
+):
+    """If we detect an invalid marker in sequence with other valid markers, do not use the invalid marker
+    as a comment completion token. GH #647"""
+    parser.read(dedent(f"""\
+        // {marker_type.name}: TEST 0x1234
+        // {marker_type.name}: HELLO 0xS3PlayCDA
+        {completion_token(marker_type, annotation_type)}
+        """))
+
+    # Captured the valid symbol.
+    (symbol,) = parser.iter_symbols()
+    assert (symbol.type, symbol.module, symbol.offset) == (marker_type, "TEST", 0x1234)
+
+    # Did not use any components from the failed marker in the valid one.
+    assert marker_type.name not in symbol.name
+    assert "HELLO" not in symbol.name
+    assert "S3PlayCDA" not in symbol.name
+
+    # Undecided whether we should alert here, so no assertions yet.
