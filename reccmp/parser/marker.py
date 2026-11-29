@@ -34,14 +34,18 @@ class MarkerType(Enum):
     LINE = 9
 
 
+_INVALID_OFFSET = -1
+"""Sentinel value for an address we cannot decode from hex."""
+
+
 markerRegex = re.compile(
-    r"//+\s*(?P<type>\w+):\s*(?P<module>\w+)\s+(?P<offset>0x[a-f0-9]+) *(?P<extra>\S.+\S)?",
+    r"//+\s*(?P<type>\w+):\s*(?P<module>\w+)\s+(?P<offset>0x\w*) *(?P<extra>\S.+\S)?",
     flags=re.I,
 )
 
 
 markerExactRegex = re.compile(
-    r"//+ (?P<type>[A-Z]+): (?P<module>[A-Z0-9]+) (?P<offset>0x[a-f0-9]+)(?: (?P<extra>\S.+\S))?(?:\n|$)"
+    r"//+ (?P<type>[A-Z]+): (?P<module>[A-Z0-9_]+) (?P<offset>0x[a-f0-9]+)(?: (?P<extra>\S.+\S))?(?:\n|$)"
 )
 
 
@@ -66,6 +70,9 @@ class DecompMarker(NamedTuple):
     module: str
     offset: int
     extra: str | None = None
+
+    def valid(self) -> bool:
+        return self.offset != _INVALID_OFFSET
 
 
 class MarkerOptions(TypedDict):
@@ -171,6 +178,11 @@ def match_marker(
     except KeyError:
         enum_type = MarkerType.UNKNOWN
 
+    try:
+        offset = int(offset_str, 16)
+    except ValueError:
+        offset = _INVALID_OFFSET
+
     return DecompMarker(
         pos=pos,
         endpos=endpos,
@@ -179,7 +191,7 @@ def match_marker(
         # being consistent and predictable. If the name is _not_ capitalized
         # we will emit a syntax error.
         module=target_name.upper(),
-        offset=int(offset_str, 16),
+        offset=offset,
         extra=extra,
     )
 
