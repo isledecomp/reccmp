@@ -145,6 +145,9 @@ class DecompParser:
                 self._alert(AlertCode.UNKNOWN_ANNOTATION, marker.pos)
                 continue
 
+            if not marker.valid():
+                continue
+
             groups.setdefault(category, []).append(marker)
 
         # 2. Reject all markers if any categories are in conflict.
