@@ -353,7 +353,10 @@ class VariableComparator:
                     self.db, self.types, ImageId.RECOMP, recomp_val
                 )
             else:
-                match = orig_val == recomp_val
+                # For non-pointers, compare the bytes.
+                start = member.offset
+                end = start + CvdumpTypeMap[member.type].size
+                match = orig_block.data[start:end] == recomp_block.data[start:end]
                 value_a = str(orig_val)
                 value_b = str(recomp_val)
 
