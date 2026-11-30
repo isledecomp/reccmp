@@ -37,9 +37,9 @@ Options under the top-level `options` heading apply to every target:
 
 ```yml
 options:
-  legacy-pdb-parser: true
+  pdb-parser: cvdump
 targets:
   ...
 ```
 
-* `legacy-pdb-parser`: The "legacy" parser reads data from PDBs using [`cvdump.exe`](https://github.com/microsoft/microsoft-pdb). The modern parser reads the PDB data structures directly and is faster.
+* `pdb-parser`: `custom` (default) reads the PDB data structures directly for higher performance. `cvdump` reads data using [`cvdump.exe`](https://github.com/microsoft/microsoft-pdb).

@@ -413,7 +413,7 @@ def test_options_default(tmp_path_factory):
             """))
 
     project = RecCmpProject.from_directory(project_root)
-    assert project.targets["LEGO1"].options.legacy_pdb_parser is False
+    assert project.targets["LEGO1"].options.pdb_parser != "cvdump"
 
 
 def test_options_copied_to_targets(tmp_path_factory):
@@ -421,7 +421,7 @@ def test_options_copied_to_targets(tmp_path_factory):
     project_root = tmp_path_factory.mktemp("project")
     (project_root / RECCMP_PROJECT_CONFIG).write_text(textwrap.dedent(f"""\
         options:
-          legacy-pdb-parser: true
+          pdb-parser: cvdump
         targets:
           LEGO1:
             filename: LEGO1.dll
@@ -457,5 +457,5 @@ def test_options_copied_to_targets(tmp_path_factory):
         """))
 
     project = RecCmpProject.from_directory(build_path)
-    assert project.get("LEGO1").options.legacy_pdb_parser is True
-    assert project.get("ISLE").options.legacy_pdb_parser is True
+    assert project.get("LEGO1").options.pdb_parser == "cvdump"
+    assert project.get("ISLE").options.pdb_parser == "cvdump"

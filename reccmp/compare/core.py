@@ -272,7 +272,7 @@ class Compare:
         recompfile = detect_image(filepath=target.recompiled_path)
 
         logger.info("Parsing %s ...", target.recompiled_pdb)
-        cvdump_class = Cvdump if target.options.legacy_pdb_parser else HybridCvdump
+        cvdump_class = HybridCvdump if target.options.pdb_parser != "cvdump" else Cvdump
         cvdump = (
             cvdump_class(str(target.recompiled_pdb))
             .lines()

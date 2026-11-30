@@ -71,9 +71,9 @@ class YmlReportConfig(BaseModel):
 
 
 class YmlOptions(BaseModel):
-    legacy_pdb_parser: bool = Field(
-        default=False,
-        validation_alias=AliasChoices("legacy-pdb-parser", "legacy_pdb_parser"),
+    pdb_parser: str = Field(
+        default="custom",
+        validation_alias=AliasChoices("pdb-parser", "pdb_parser"),
     )
 
 
@@ -108,7 +108,10 @@ class ProjectFile(YmlFileModel):
     """File schema for reccmp-project.yml"""
 
     targets: dict[str, ProjectFileTarget]
-    options: YmlOptions = Field(default_factory=YmlOptions)
+    options: YmlOptions = Field(
+        default_factory=YmlOptions,
+        exclude_if=lambda options: options == YmlOptions(),
+    )
 
 
 @dataclass
