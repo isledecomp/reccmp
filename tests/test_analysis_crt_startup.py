@@ -7,8 +7,9 @@ from reccmp.analysis.crt_startup import (
     CrtStartupArray,
     match_destructors,
     match_function_sets,
-    read_atexit_destructor,
+    read_atexit_call,
     read_function_set,
+    select_atexit_destructors,
 )
 from reccmp.analysis.xref import RefType
 from reccmp.compare.db import EntityDb
@@ -35,6 +36,15 @@ def test_find_crt_startup_labels_cpp_init():
     labels = find_crt_startup_labels(db, ImageId.ORIG)
     assert labels["___xc_a"] == XCA_XCZ_RANGE.start
     assert labels["___xc_z"] == XCA_XCZ_RANGE.stop
+
+
+def test_find_crt_startup_labels_atexit():
+    """Should report the address of atexit if we have an entity for it."""
+    db = EntityDb()
+    with db.batch() as batch:
+        batch.set(ImageId.ORIG, 0x400100, name="_atexit")
+
+    assert find_crt_startup_labels(db, ImageId.ORIG) == {"_atexit": 0x400100}
 
 
 # Maps function addr to thunk.
@@ -281,17 +291,17 @@ def test_read_function_set_jmp_must_be_ahead():
 ATEXIT_SETTER = b"\x68\x30\x00\x40\x00\xe8\xd6\x00\x00\x00\x59\xc3"
 
 
-def test_read_atexit_destructor_setter():
-    """Should read the destructor address from an atexit setter function."""
+def test_read_atexit_call_setter():
+    """Should read the destructor address and call target from an atexit setter function."""
     memory = bytearray(0x200)
     memory[0x20 : 0x20 + len(ATEXIT_SETTER)] = ATEXIT_SETTER
     binfile = RawImage.from_memory(bytes(memory), base_addr=0x400000)
-    assert read_atexit_destructor(binfile, 0x400020) == 0x400030
+    assert read_atexit_call(binfile, 0x400020) == (0x400030, 0x400100)
 
 
-def test_read_atexit_destructor_end_of_initializer():
-    """Should read the destructor address if the initializer constructs the object
-    and registers the destructor itself."""
+def test_read_atexit_call_end_of_initializer():
+    """Should read the destructor address and call target if the initializer
+    constructs the object and registers the destructor itself."""
     code = (
         b"\xb9\x00\x00\x41\x00"  # mov ecx, 0x410000
         b"\xe8\xf6\x00\x00\x00"  # call 0x400100
@@ -303,7 +313,7 @@ def test_read_atexit_destructor_end_of_initializer():
     memory = bytearray(0x200)
     memory[0 : len(code)] = code
     binfile = RawImage.from_memory(bytes(memory), base_addr=0x400000)
-    assert read_atexit_destructor(binfile, 0x400000) == 0x400030
+    assert read_atexit_call(binfile, 0x400000) == (0x400030, 0x400100)
 
 
 ATEXIT_NOT_SETTER_PATTERNS = (
@@ -330,13 +340,13 @@ ATEXIT_NOT_SETTER_PATTERNS = (
 
 
 @pytest.mark.parametrize("code", ATEXIT_NOT_SETTER_PATTERNS)
-def test_read_atexit_destructor_no_match(code: bytes):
+def test_read_atexit_call_no_match(code: bytes):
     """Should not report a destructor unless the function matches one of the
     atexit patterns exactly and the destructor is in the image."""
     memory = bytearray(0x200)
     memory[0x20 : 0x20 + len(code)] = code
     binfile = RawImage.from_memory(bytes(memory), base_addr=0x400000)
-    assert read_atexit_destructor(binfile, 0x400020) is None
+    assert read_atexit_call(binfile, 0x400020) is None
 
 
 def test_read_crt_functions_destructor_call_jmp():
@@ -373,6 +383,43 @@ def test_read_crt_functions_destructor_no_thunk():
     array = read_crt_functions(binfile, range(0x400180, 0x400188))
     assert not array.function_set
     assert array.destructors == {0x400000: 0x400030}
+
+
+def test_read_crt_functions_destructor_known_atexit():
+    """Should only report destructors registered with a call to a known atexit function."""
+    memory = bytearray(0x200)
+    memory[0x180:0x18C] = struct.pack("<III", 0, 0x400000, 0x400020)
+    # Both entries match the pattern. The first calls 0x400100, the second 0x400140.
+    memory[0 : len(ATEXIT_SETTER)] = b"\x68\x30\x00\x40\x00\xe8\xf6\x00\x00\x00\x59\xc3"
+    memory[0x20 : 0x20 + len(ATEXIT_SETTER)] = (
+        b"\x68\x40\x00\x40\x00\xe8\x16\x01\x00\x00\x59\xc3"
+    )
+    binfile = RawImage.from_memory(bytes(memory), base_addr=0x400000)
+
+    array = read_crt_functions(binfile, range(0x400180, 0x40018C), {0x400100})
+    assert array.destructors == {0x400000: 0x400030}
+
+    array = read_crt_functions(binfile, range(0x400180, 0x40018C), {0x400140})
+    assert array.destructors == {0x400020: 0x400040}
+
+
+def test_select_atexit_destructors_known():
+    """Should keep only the calls to a known atexit function."""
+    calls = {500: (100, 900), 501: (101, 900), 502: (102, 901)}
+    assert select_atexit_destructors(calls, {901}) == {502: 102}
+    assert not select_atexit_destructors(calls, {902})
+
+
+def test_select_atexit_destructors_majority():
+    """If atexit is not known, should keep the calls to the target that most calls share."""
+    calls = {500: (100, 900), 501: (101, 900), 502: (102, 901)}
+    assert select_atexit_destructors(calls, set()) == {500: 100, 501: 101}
+
+
+def test_select_atexit_destructors_tie():
+    """If atexit is not known and no call target is in the majority, should keep nothing."""
+    assert not select_atexit_destructors({500: (100, 900), 501: (101, 901)}, set())
+    assert not select_atexit_destructors({}, set())
 
 
 def test_match_destructors():

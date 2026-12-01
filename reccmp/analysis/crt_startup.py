@@ -1,6 +1,7 @@
 import enum
 import re
 import struct
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Iterator
 from reccmp.analysis.xref import FunctionXrefMap, Xref, get_function_xrefs
@@ -26,6 +27,11 @@ _CRT_STARTUP_ARRAY_BOUNDARIES = {
 _CRT_STARTUP_ARRAY_LABELS = [
     label for pair in _CRT_STARTUP_ARRAY_BOUNDARIES.values() for label in pair
 ]
+
+_ATEXIT_FUNCTION_NAMES = ("_atexit", "__onexit")
+"""CRT functions that register a function to be called at exit."""
+
+_CRT_LABELS = [*_CRT_STARTUP_ARRAY_LABELS, *_ATEXIT_FUNCTION_NAMES]
 
 
 _CRT_FUNCTION_NAMES = {
@@ -78,12 +84,12 @@ def find_crt_startup_labels(db: EntityDb, image_id: ImageId) -> dict[str, int]:
 
     for ent in db.all(image_id):
         name = ent.get("name")
-        if name is not None and name in _CRT_STARTUP_ARRAY_LABELS:
+        if name is not None and name in _CRT_LABELS:
             addr = ent.addr(image_id)
             assert isinstance(addr, int)
             found[name] = addr
 
-            if len(found) == len(_CRT_STARTUP_ARRAY_LABELS):
+            if len(found) == len(_CRT_LABELS):
                 break
 
     return found
@@ -122,7 +128,7 @@ def read_function_set(binfile: Image, addr: int) -> tuple[int, ...]:
 
 
 ATEXIT_PATTERN = re.compile(
-    rb"(?:\xb9.{4}\xe8.{4})?\x68(.{4})\xe8.{4}\x59\xc3", re.DOTALL
+    rb"(?:\xb9.{4}\xe8.{4})?\x68(.{4})\xe8(.{4})\x59\xc3", re.DOTALL
 )
 """Observed patterns for registering a global object's destructor with atexit:
 1. Atexit setter:    PUSH <destructor>; CALL _atexit; POP ECX; RET
@@ -131,9 +137,11 @@ The setter is the second function of the CALL + JMP thunk. Without a thunk,
 the initializer constructs the object and registers the destructor itself."""
 
 
-def read_atexit_destructor(binfile: Image, addr: int) -> int | None:
+def read_atexit_call(binfile: Image, addr: int) -> tuple[int, int] | None:
     """If the function at the given address matches one of the atexit patterns,
-    return the address of the destructor that it registers."""
+    return the address of the function it pushes (the destructor) and the target
+    of the call that follows. The pattern alone does not prove that the call target
+    is atexit: see select_atexit_destructors()."""
     view, _ = binfile.seek(addr)
     match = ATEXIT_PATTERN.match(view)
     if match is None:
@@ -143,14 +151,52 @@ def read_atexit_destructor(binfile: Image, addr: int) -> int | None:
     if not binfile.is_valid_vaddr(destructor):
         return None
 
-    return destructor
+    # The call displacement is relative to the end of the instruction,
+    # which is also the end of its operand.
+    (displacement,) = struct.unpack("<i", match.group(2))
+    target = addr + match.end(2) + displacement
+
+    return (destructor, target)
 
 
-def read_crt_functions(binfile: Image, span: range) -> CrtStartupArray:
+def select_atexit_destructors(
+    calls: dict[int, tuple[int, int]], atexit_addrs: set[int]
+) -> dict[int, int]:
+    """Given a map of array entries to the (destructor, call target) pairs read by
+    read_atexit_call(), return the map of entries to destructors whose call
+    target is atexit.
+    If we know where atexit is (`atexit_addrs`), keep only the calls to it.
+    Otherwise, assume atexit is the call target shared by most of the calls,
+    and keep nothing if there is a tie."""
+    if atexit_addrs:
+        return {
+            entry: destructor
+            for entry, (destructor, target) in calls.items()
+            if target in atexit_addrs
+        }
+
+    counts = Counter(target for (_, target) in calls.values()).most_common(2)
+    if not counts or (len(counts) > 1 and counts[0][1] == counts[1][1]):
+        return {}
+
+    atexit_addr = counts[0][0]
+    return {
+        entry: destructor
+        for entry, (destructor, target) in calls.items()
+        if target == atexit_addr
+    }
+
+
+def read_crt_functions(
+    binfile: Image, span: range, atexit_addrs: set[int] | None = None
+) -> CrtStartupArray:
     """Create the CRT array structure using the given range of addresses.
     For each function in the array that matches a known thunk pattern,
-    "unwrap" the indirection and add the related functions to the list."""
+    "unwrap" the indirection and add the related functions to the list.
+    `atexit_addrs` are the known addresses of the CRT functions that register
+    a destructor (atexit, _onexit), if any."""
     array = CrtStartupArray()
+    atexit_calls = {}
     # n.b. The first value in the array is zero. It was excluded by read_crt_array.
     for addr in read_crt_array(binfile, span):
         array.entries.append(addr)
@@ -161,12 +207,11 @@ def read_crt_functions(binfile: Image, span: range) -> CrtStartupArray:
         # The destructor is registered by the last function in the set
         # (the atexit setter, or the initializer if there is no setter).
         # If the entry is not a thunk, the entry itself is the initializer.
-        destructor = read_atexit_destructor(
-            binfile, function_set[-1] if function_set else addr
-        )
-        if destructor is not None:
-            array.destructors[addr] = destructor
+        call = read_atexit_call(binfile, function_set[-1] if function_set else addr)
+        if call is not None:
+            atexit_calls[addr] = call
 
+    array.destructors = select_atexit_destructors(atexit_calls, atexit_addrs or set())
     return array
 
 
@@ -194,10 +239,9 @@ def collect_crt_xrefs(
 
 
 def iter_crt_array_ranges(
-    db: EntityDb, image_id: ImageId
+    labels: dict[str, int],
 ) -> Iterator[tuple[CrtStartupArrayType, range]]:
     """For each CRT array whose start and end labels are known, return the array type and address range."""
-    labels = find_crt_startup_labels(db, image_id)
     for array_type, (label_start, label_end) in _CRT_STARTUP_ARRAY_BOUNDARIES.items():
         if label_start in labels and label_end in labels:
             array_range = range(labels[label_start], labels[label_end])
@@ -208,9 +252,11 @@ def detect_crt_startup_arrays(
     db: EntityDb, image_id: ImageId, binfile: Image
 ) -> dict[CrtStartupArrayType, CrtStartupArray]:
     """Return a map of CRT startup array types to each list of functions."""
+    labels = find_crt_startup_labels(db, image_id)
+    atexit_addrs = {labels[name] for name in _ATEXIT_FUNCTION_NAMES if name in labels}
     return {
-        array_type: read_crt_functions(binfile, array_range)
-        for array_type, array_range in iter_crt_array_ranges(db, image_id)
+        array_type: read_crt_functions(binfile, array_range, atexit_addrs)
+        for array_type, array_range in iter_crt_array_ranges(labels)
     }
 
 
