@@ -1,8 +1,7 @@
 from dataclasses import dataclass
 from functools import cache, partial
 import struct
-from itertools import pairwise
-from typing import Callable, Iterator
+from typing import Callable
 from reccmp.compare.lines import LinesDb
 from reccmp.compare.pinned_sequences import SequenceMatcherWithPins
 from reccmp.compare.asm.fixes import assert_fixup, find_effective_match
@@ -178,12 +177,12 @@ class FunctionComparator:
 
         line_annotations = self._collect_line_annotations(recomp_combined)
 
-        split_points = self._compute_split_points(
+        line_pins = self._compute_line_pins(
             orig_combined, recomp_combined, line_annotations
         )
 
         return self._compare_function_assembly(
-            orig_combined, recomp_combined, split_points
+            orig_combined, recomp_combined, line_pins
         )
 
     @staticmethod
@@ -206,11 +205,16 @@ class FunctionComparator:
         self,
         orig: AsmExcerpt,
         recomp: AsmExcerpt,
-        split_points: list[tuple[int, int]],
+        line_pins: list[tuple[int, int]],
     ) -> EntityCompareResult:
         # Detach addresses from asm lines for the text diff.
         orig_asm = [x[1] for x in orig]
         recomp_asm = [x[1] for x in recomp]
+
+        split_points = []
+        for i, j in line_pins:
+            split_points.append((i, j))
+            split_points.append((i + 1, j + 1))
 
         diff = SequenceMatcherWithPins(orig_asm, recomp_asm, split_points)
 
@@ -235,7 +239,7 @@ class FunctionComparator:
                     instruction,
                     source_ref=self._source_ref_of_recomp_addr(addr),
                     is_pinned=any(
-                        recomp_addr == line_index for _, recomp_addr in split_points
+                        recomp_index == line_index for _, recomp_index in line_pins
                     ),
                 ),
             )
@@ -285,36 +289,14 @@ class FunctionComparator:
 
         return line_annotations_monotonous
 
-    def _split_code_on_line_annotations(
-        self,
-        orig_combined: AsmExcerpt,
-        recomp_combined: AsmExcerpt,
-        line_annotations: list[ReccmpMatch],
-    ) -> Iterator[tuple[AsmExcerpt, AsmExcerpt]]:
-        """
-        For each given `// LINE:` annotation, splits the code into the part before,
-        the annotated line, and the part after it.
-        """
-        split_points = self._compute_split_points(
-            orig_combined, recomp_combined, line_annotations
-        )
-
-        for (orig_start, recomp_start), (orig_end, recomp_end) in pairwise(
-            split_points
-        ):
-            yield (
-                orig_combined[orig_start:orig_end],
-                recomp_combined[recomp_start:recomp_end],
-            )
-
-    def _compute_split_points(
+    def _compute_line_pins(
         self, orig: AsmExcerpt, recomp: AsmExcerpt, line_annotations: list[ReccmpMatch]
     ) -> list[tuple[int, int]]:
         """
         Computes the index pairs into `orig` and `recomp`
         that correspond to the line annotations given in `line_annotations`.
         """
-        split_points: list[tuple[int, int]] = []
+        line_pins: list[tuple[int, int]] = []
 
         for line_annotation in line_annotations:
             orig_split_index = next(
@@ -349,7 +331,6 @@ class FunctionComparator:
                 )
                 continue
 
-            split_points.append((orig_split_index, recomp_split_index))
-            split_points.append((orig_split_index + 1, recomp_split_index + 1))
+            line_pins.append((orig_split_index, recomp_split_index))
 
-        return split_points
+        return line_pins
