@@ -744,3 +744,34 @@ def test_addr_test_displacement_in_image_range(db: EntityDb):
     assert addr_test(0x2800, OperandType.DISPLACEMENT) is True
     assert addr_test(0x2800, OperandType.IMMEDIATE) is False
     assert addr_test(0x3000, OperandType.DISPLACEMENT) is False
+
+
+def test_line_after_pinned_line(
+    db: EntityDb, lines_db: LinesDb, report: ReccmpReportProtocol
+):
+    """If two consecutive lines produce exactly two instructions,
+    if the first line is pinned, do not pin the second.
+
+    e.g.
+
+    // LINE: TEST 0x200
+    int a = 1;
+    int b = 2;
+    """
+    code = (
+        # mov dword ptr [ebp + 8], 1
+        b"\xc7\x45\x08\x01\x00\x00\x00"
+        # mov dword ptr [ebp + 0xc], 2
+        + b"\xc7\x45\x0c\x02\x00\x00\x00"
+    )
+
+    add_line_annotation(db, 0, 0)
+    lines_db.add_line(MOCK_PATH, 4, 0x400)
+    lines_db.add_line(MOCK_PATH, 5, 0x407)
+
+    diffreport = compare_functions(db, lines_db, code, code, report)
+
+    assert diffreport.diff.recomp_inst == [
+        ("0x400", "mov dword ptr [ebp + 8], 1 \t(test.cpp:4, pinned)"),
+        ("0x407", "mov dword ptr [ebp + 0xc], 2 \t(test.cpp:5)"),
+    ]
