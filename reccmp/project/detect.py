@@ -11,6 +11,7 @@ from .config import (
     ProjectFile,
     UserFile,
     UserFileTarget,
+    YmlOptions,
 )
 
 from .common import RECCMP_USER_CONFIG, RECCMP_BUILD_CONFIG, RECCMP_PROJECT_CONFIG
@@ -174,6 +175,8 @@ class RecCmpPartialTarget:
 
     marker_aliases: dict[str, str] | None = None
 
+    options: YmlOptions = field(default_factory=YmlOptions)
+
 
 @dataclass
 class RecCmpTarget:
@@ -214,6 +217,8 @@ class RecCmpTarget:
     data_sources: list[Path] = field(default_factory=list)
 
     marker_aliases: dict[str, str] = field(default_factory=dict)
+
+    options: YmlOptions = field(default_factory=YmlOptions)
 
 
 class RecCmpProject:
@@ -291,6 +296,7 @@ class RecCmpProject:
             data_sources=data_sources,
             marker_aliases=marker_aliases,
             report_config=report,
+            options=target.options,
         )
 
     def find_build_config(self, search_path: Path) -> BuildFile | None:
@@ -412,6 +418,7 @@ class RecCmpProject:
                 data_sources=data_sources,
                 marker_aliases=target.marker_aliases,
                 report_config=report,
+                options=project_data.options.model_copy(),
             )
 
         # Apply reccmp-user.yml

@@ -207,6 +207,11 @@ jobs:
         reccmp-vtable --target ${{ matrix.target }} 2>&1 | tee output.txt || true
         ! grep -q 'Traceback (most recent call last)' output.txt
 
+    - name: Check PDB against cvdump
+      shell: bash
+      run: |
+        python .github/scripts/check_pdb_parser.py isle/build/${{ matrix.target }}.pdb 2>/dev/null
+
     - name: Read PUBLICS section
       shell: bash
       working-directory: ./isle

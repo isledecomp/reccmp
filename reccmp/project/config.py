@@ -70,6 +70,13 @@ class YmlReportConfig(BaseModel):
         return cls(ignore_functions=[], ignore_variables=[])
 
 
+class YmlOptions(BaseModel):
+    pdb_parser: str = Field(
+        default="custom",
+        validation_alias=AliasChoices("pdb-parser", "pdb_parser"),
+    )
+
+
 @dataclass
 class Hash:
     sha256: str
@@ -101,6 +108,10 @@ class ProjectFile(YmlFileModel):
     """File schema for reccmp-project.yml"""
 
     targets: dict[str, ProjectFileTarget]
+    options: YmlOptions = Field(
+        default_factory=YmlOptions,
+        exclude_if=lambda options: options == YmlOptions(),
+    )
 
 
 @dataclass

@@ -30,3 +30,16 @@ targets:
 ```
 
 This tells the Ghidra import script to ignore certain types and functions.
+
+### Project options
+
+Options under the top-level `options` heading apply to every target:
+
+```yml
+options:
+  pdb-parser: cvdump
+targets:
+  ...
+```
+
+* `pdb-parser`: `custom` (default) reads the PDB data structures directly for higher performance. `cvdump` reads data using [`cvdump.exe`](https://github.com/microsoft/microsoft-pdb).

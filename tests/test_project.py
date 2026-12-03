@@ -398,3 +398,64 @@ def test_materialize_project_target():
     del project.targets["TEST"].source_paths
     with pytest.raises(IncompleteReccmpTargetError):
         project.get("TEST")
+
+
+def test_options_default(tmp_path_factory):
+    """Use default options if the project file has none specified."""
+    project_root = tmp_path_factory.mktemp("project")
+    (project_root / RECCMP_PROJECT_CONFIG).write_text(textwrap.dedent(f"""\
+            targets:
+              LEGO1:
+                filename: LEGO1.dll
+                source-root: sources
+                hash:
+                  sha256: {LEGO1_SHA256}
+            """))
+
+    project = RecCmpProject.from_directory(project_root)
+    assert project.targets["LEGO1"].options.pdb_parser != "cvdump"
+
+
+def test_options_copied_to_targets(tmp_path_factory):
+    """Copy project options into every target."""
+    project_root = tmp_path_factory.mktemp("project")
+    (project_root / RECCMP_PROJECT_CONFIG).write_text(textwrap.dedent(f"""\
+        options:
+          pdb-parser: cvdump
+        targets:
+          LEGO1:
+            filename: LEGO1.dll
+            source-root: sources
+            hash:
+              sha256: {LEGO1_SHA256}
+          ISLE:
+            filename: ISLE.exe
+            source-root: sources
+            hash:
+              sha256: {LEGO1_SHA256}
+        """))
+
+    (project_root / RECCMP_USER_CONFIG).write_text(textwrap.dedent("""\
+        targets:
+          LEGO1:
+            path: LEGO1.dll
+          ISLE:
+            path: ISLE.exe
+        """))
+
+    build_path = project_root / "build"
+    build_path.mkdir()
+    (build_path / RECCMP_BUILD_CONFIG).write_text(textwrap.dedent(f"""\
+        project: {project_root}
+        targets:
+          LEGO1:
+            path: LEGO1.dll
+            pdb: LEGO1.pdb
+          ISLE:
+            path: ISLE.exe
+            pdb: ISLE.pdb
+        """))
+
+    project = RecCmpProject.from_directory(build_path)
+    assert project.get("LEGO1").options.pdb_parser == "cvdump"
+    assert project.get("ISLE").options.pdb_parser == "cvdump"
