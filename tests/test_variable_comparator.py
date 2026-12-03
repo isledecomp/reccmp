@@ -77,6 +77,20 @@ def test_compare_scalar_diff(db: EntityDb, types: TypesDb):
     assert c.result == CompareResult.DIFF
 
 
+def test_compare_float_negative_zero(db: EntityDb, types: TypesDb):
+    """Should not match float 0.0 to -0.0. In Python they are equal, but they use different bytes."""
+    create_matched_variable(db, 0, data_type=CVInfoTypeEnum.T_REAL32)
+
+    orig = RawImage.from_memory(b"\x00\x00\x00\x00")
+    recomp = RawImage.from_memory(b"\x00\x00\x00\x80")
+    comparator = VariableComparator(db, types, orig, recomp)
+
+    c = comparator.compare_variable(get_match(db, 0))
+
+    assert c is not None
+    assert c.result == CompareResult.DIFF
+
+
 def test_compare_pointer_match(db: EntityDb, types: TypesDb):
     """Match on scalar variable with initialized data."""
     create_matched_variable(db, 0, data_type=CVInfoTypeEnum.T_32PVOID)

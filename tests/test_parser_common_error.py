@@ -1,4 +1,4 @@
-"""Errors that apply to the whole file rather than to a specific marker."""
+"""Tests for general error reporting or handling that don't fit into other files."""
 
 from textwrap import dedent
 import pytest
@@ -6,6 +6,9 @@ from reccmp.parser.error import AlertCode
 from reccmp.parser.parser import DecompParser
 from reccmp.parser.marker import MarkerType
 from .parser_helpers import (
+    AnnotationType,
+    VALID_ANNOTATIONS,
+    completion_token,
     sorted_alerts,
     symbol_tuples,
 )
@@ -31,3 +34,19 @@ def test_bracket_imbalance(parser: DecompParser):
     assert sorted_alerts(parser) == [
         (AlertCode.CURLY_BRACKET_IMBALANCE, 1),
     ]
+
+
+@pytest.mark.parametrize("marker_type, annotation_type", VALID_ANNOTATIONS)
+def test_invalid_offset_marker(
+    parser: DecompParser, marker_type: MarkerType, annotation_type: AnnotationType
+):
+    """Should detect but ignore a marker that fails to parse. GH #647"""
+    parser.read(dedent(f"""\
+        // {marker_type.name}: TEST 0xS3PlayCDA
+        {completion_token(marker_type, annotation_type)}
+        """))
+
+    # Captured nothing.
+    assert not symbol_tuples(parser)
+
+    # Undecided whether we should alert here, so no assertions yet.
