@@ -6,10 +6,13 @@ Alerts to any departure from parsed cvdump.exe output that we consider the canon
 import argparse
 import sys
 from functools import partial
+from pathlib import PureWindowsPath
 from typing import Any, Callable
 
 from reccmp.cvdump import Cvdump
 from reccmp.cvdump.cvinfo import CvdumpTypeKey
+from reccmp.cvdump.parser import LineValue
+from reccmp.cvdump.pdb_lines import read_lines
 from reccmp.cvdump.pdb_types import PdbTypes
 from reccmp.cvdump.types import (
     TypesDb,
@@ -92,14 +95,14 @@ def compare_types(expected: TypesDb, actual: TypesDb) -> bool:
     print(f"types FAIL: {len(diffs)} results differ in {len(keys)} types")
     for key, method, a, b in diffs:
         print(f"  {key:#x} {method}:")
-        print(f"    cvdump:   {a!r}")
-        print(f"    PdbTypes: {b!r}")
+        print(f"    cvdump: {a!r}")
+        print(f"    custom: {b!r}")
 
     return False
 
 
 def read_names(types: TypesDb) -> set[str]:
-    """CLAUDE SAYS: Collect the name of each named type."""
+    """Collect names for all named types."""
     infos = [call(partial(types.get, key)) for key in types.keys()]
     return {
         info.name
@@ -109,7 +112,8 @@ def read_names(types: TypesDb) -> set[str]:
 
 
 def compare_names(expected: TypesDb, actual: TypesDb) -> bool:
-    """CLAUDE SAYS: Each name must resolve to the same type key in both parsers."""
+    """For each named type, get_type_by_name() must return the same
+    resolved type key in both parsers."""
     diffs = []
 
     names = sorted(read_names(expected) | read_names(actual))
@@ -126,8 +130,39 @@ def compare_names(expected: TypesDb, actual: TypesDb) -> bool:
     print(f"names FAIL: {len(diffs)} results differ in {len(names)} names")
     for name, a, b in diffs:
         print(f"  {name}:")
-        print(f"    cvdump:   {a!r}")
-        print(f"    PdbTypes: {b!r}")
+        print(f"    cvdump: {a!r}")
+        print(f"    custom: {b!r}")
+
+    return False
+
+
+def compare_lines(
+    expected: dict[PureWindowsPath, list[LineValue]],
+    actual: dict[PureWindowsPath, list[LineValue]],
+) -> bool:
+    """Check that both parsers return the same files and their line/addr pairs, and in the same order."""
+    expected_entries = [(p, line) for p, lines in expected.items() for line in lines]
+    actual_entries = [(p, line) for p, lines in actual.items() for line in lines]
+
+    if expected_entries == actual_entries:
+        print(f"lines OK ({len(actual)} files, {len(actual_entries)} lines)")
+        return True
+
+    print(
+        f"lines FAIL: cvdump {len(expected)} files, {len(expected_entries)} lines; "
+        f"custom {len(actual)} files, {len(actual_entries)} lines"
+    )
+    for path in expected.keys() - actual.keys():
+        print(f"  only cvdump: {path}")
+    for path in actual.keys() - expected.keys():
+        print(f"  only custom: {path}")
+
+    for i, (a, b) in enumerate(zip(expected_entries, actual_entries)):
+        if a != b:
+            print(f"  First difference at line entry {i}:")
+            print(f"    cvdump: {a!r}")
+            print(f"    custom: {b!r}")
+            break
 
     return False
 
@@ -137,14 +172,17 @@ def main() -> int:
     parser.add_argument("pdb", help="PDB file to check")
     args = parser.parse_args()
 
-    cvdump = Cvdump(args.pdb).types().run()
+    cvdump = Cvdump(args.pdb).types().lines().run()
     with open(args.pdb, "rb") as f:
         streams = open_pdb(f.read())
 
     pdb_types = TypesDb(PdbTypes(streams))
-    types_ok = compare_types(cvdump.types, pdb_types)
-    names_ok = compare_names(cvdump.types, pdb_types)
-    return 0 if types_ok and names_ok else 1
+    checks = [
+        compare_types(cvdump.types, pdb_types),
+        compare_names(cvdump.types, pdb_types),
+        compare_lines(cvdump.lines, read_lines(streams)),
+    ]
+    return 0 if all(checks) else 1
 
 
 if __name__ == "__main__":
