@@ -174,3 +174,73 @@ def test_template_function():
         (68, 1, 0xD4600),
         (68, 1, 0xD5F90),
     ]
+
+
+SAMPLE_F00F00_MIXED = """\
+** Module: "test.obj"
+
+  C:\\path\\to\\exe_common.inl (None), 0001:0000B840-0000BA5B, line/addr pairs = 43
+
+    236 0000B840    237 0000B873    238 0000B884    240 0000B88C
+    241 0000B890    243 0000B897    245 0000B89F    247 0000B8A8
+    248 0000B8B0    249 0000B8B2    251 0000B8BB    253 0000B8C5
+    254 0000B8DB    256 0000B8F1    258 0000B903    259 0000B90D
+    262 0000B90F    265 0000B913    270 0000B920    271 0000B928
+    273 0000B943  f00f00 0000B95A    273 0000B960    278 0000B964
+    279 0000B96C    281 0000B987    288 0000B995    294 0000B99D
+    295 0000B9A9    297 0000B9B3    298 0000B9BB    301 0000B9C1
+    302 0000B9CD    303 0000B9DF    304 0000B9E8    307 0000BA06
+    309 0000BA0C    310 0000BA18    312 0000BA22    313 0000BA2A
+    315 0000BA30    303 0000BA42    317 0000BA49
+
+"""
+
+
+def test_ignore_sentinel_with_real_lines():
+    """Should ignore sentinel line numbers rendered in hex (feefee and f00f00)."""
+    parser = CvdumpParser()
+    parser.read_section("LINES", SAMPLE_F00F00_MIXED)
+
+    lines = parser.lines[PureWindowsPath("C:\\path\\to\\exe_common.inl")]
+    assert len(lines) == 42
+    assert lines[20:22] == [(273, 1, 0xB943), (273, 1, 0xB960)]
+
+
+SAMPLE_F00F00_ONLY = """\
+** Module: "test.obj"
+
+  C:\\path\\to\\exe_common.inl (None), 0001:0000B95A-0000B960, line/addr pairs = 1
+
+  f00f00 0000B95A
+
+"""
+
+
+def test_ignore_sentinel_only():
+    """Should drop a file listing if it contains only ignored sentinel lines."""
+    parser = CvdumpParser()
+    parser.read_section("LINES", SAMPLE_F00F00_ONLY)
+
+    assert PureWindowsPath("C:\\path\\to\\exe_common.inl") not in parser.lines
+
+
+SAMPLE_ZERO_PAIRS = """\
+** Module: "test.obj"
+
+  C:\\path\\to\\exe_common.inl (None), 0001:0000B840-0000B840, line/addr pairs = 0
+
+  C:\\path\\to\\flags.h (None), 0001:00078040-0007805E, line/addr pairs = 1
+
+     58 00078040
+
+"""
+
+
+def test_ignore_empty_line_block():
+    """Should drop a file listing if it contains no line pairs."""
+    parser = CvdumpParser()
+    parser.read_section("LINES", SAMPLE_ZERO_PAIRS)
+
+    assert parser.lines == {
+        PureWindowsPath("C:\\path\\to\\flags.h"): [(58, 1, 0x78040)]
+    }
