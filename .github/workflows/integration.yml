@@ -4,6 +4,7 @@ on: [push, pull_request]
 
 env:
   WINEDEBUG: -all
+  WINEPREFIX: /root/.wine
 
 jobs:
   lego:
@@ -96,13 +97,14 @@ jobs:
   integration:
     name: ${{ matrix.platform.name }} ${{ matrix.target }}
     runs-on: ${{ matrix.platform.os }}
+    container: ${{ matrix.platform.container }}
     needs: [prepare, prepare-racers]
     strategy:
       fail-fast: false
       matrix:
         platform:
-          - { name: 'Windows', os: 'windows-latest' }
-          - { name: 'Linux',   os: 'ubuntu-latest' }
+          - { name: 'Windows', os: 'windows-latest', container: '' }
+          - { name: 'Linux',   os: 'ubuntu-24.04',   container: 'scottyhardy/docker-wine@sha256:c61cfc490aaee10b96782b88733a0f3d0e7b425d93b4e96617d9ab9a2b6bcfd2' }
         target: [LEGO1, ISLE, CONFIG, LEGORACERS, GOLDP]
         include:
           - { target: LEGO1,      project: isle,   pdb: LEGO1.pdb }
@@ -113,6 +115,13 @@ jobs:
 
     steps:
 
+    - name: Install curl
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        apt-get update
+        apt-get install -y --no-install-recommends curl
+
     - uses: actions/checkout@v7
 
     - uses: actions/setup-python@v7
@@ -122,15 +131,7 @@ jobs:
     - name: Install reccmp
       shell: bash
       run: |
-        pip install .
-
-    - name: Install wine
-      if: runner.os == 'Linux'
-      shell: bash
-      run: |
-        sudo dpkg --add-architecture i386
-        sudo apt-get update
-        sudo apt-get install -y --no-install-recommends wine wine32:i386
+        python -m pip install .
 
     - name: Restore project
       uses: actions/download-artifact@v8
