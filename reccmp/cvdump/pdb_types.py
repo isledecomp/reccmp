@@ -10,7 +10,7 @@ from reccmp.formats.pdb.tpi import (
     TypeLookup,
     read_hash_heads,
 )
-from .cvinfo import CvdumpTypeKey
+from .cvinfo import CvdumpTypeKey, PointerMode
 from .type_leaves import (
     CvdumpParsedType,
     EnumItem,
@@ -138,8 +138,10 @@ def _read_fieldlist(data: bytes) -> CvdumpParsedType:
                 _, offset = read_leaf_name(data, offset, sub_type)
 
             case LeafEnum.LF_VFUNCTAB_16t | LeafEnum.LF_VFUNCTAB:
-                obj["has_vftable"] = True
-                offset += 6 if is32 else 2
+                fmt = "<2xI" if is32 else "<H"
+                (index,) = unpack_from(fmt, data, offset=offset)
+                obj["vftable_type"] = CvdumpTypeKey(index)
+                offset += calcsize(fmt)
 
             case (
                 LeafEnum.LF_ONEMETHOD_16t
@@ -189,12 +191,27 @@ def _read_modifier(data: bytes, is32: bool) -> CvdumpParsedType:
     }
 
 
+POINTER_MODES = {
+    0x00: PointerMode.NEAR,
+    0x01: PointerMode.FAR,
+    0x02: PointerMode.HUGE,
+    0x0A: PointerMode.NEAR32,
+    0x0B: PointerMode.FAR32,
+    0x0C: PointerMode.PTR64,
+}
+
+
 def _read_pointer(data: bytes, is32: bool) -> CvdumpParsedType:
     """lfPointer_16t / lfPointer."""
-    (index,) = unpack_from("<I" if is32 else "<2xH", data, offset=4)
+    if is32:
+        index, attr = unpack_from("<II", data, offset=4)
+    else:
+        attr, index = unpack_from("<HH", data, offset=4)
+
     return {
         "type": TypeLeafString.POINTER,
         "element_type": CvdumpTypeKey(index),
+        "pointer_mode": POINTER_MODES[attr & 0x1F],
     }
 
 

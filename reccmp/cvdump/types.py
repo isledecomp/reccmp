@@ -4,9 +4,11 @@ from dataclasses import dataclass
 from enum import Enum, auto
 from typing import Mapping, NamedTuple, Protocol
 from .cvinfo import (
+    VOID_POINTER_BY_MODE,
     CvInfoType,
     CvdumpTypeKey,
     CvdumpTypeMap,
+    PointerMode,
 )
 from .type_leaves import (
     CvdumpParsedType,
@@ -201,7 +203,7 @@ class FunctionInfo:
 
 @dataclass
 class ClassInfo:
-    has_vftable: bool
+    vftable_type: CvdumpTypeKey | None
     vbptr_offset: int | None
     """vbpoff from the field list, or None if the class has no virtual bases."""
     virtual_bases: list[VirtualBaseClass]
@@ -350,8 +352,8 @@ class TypesDb:
         kind = LEAF_KINDS.get(leaf["type"])
         match kind:
             case TypeKind.POINTER:
-                # TODO: Assumes 32-bit pointers. (GH #573)
-                return TypeInfo(type_key, kind, 4, None)
+                scalar = VOID_POINTER_BY_MODE[leaf["pointer_mode"]]
+                return TypeInfo(type_key, kind, CvdumpTypeMap[scalar].size, None)
 
             case TypeKind.ARRAY:
                 return TypeInfo(type_key, kind, leaf["size"], None)
@@ -387,6 +389,10 @@ class TypesDb:
 
         return leaf["element_type"]
 
+    def pointer_mode(self, type_key: CvdumpTypeKey) -> PointerMode:
+        leaf = self._expect_leaf(type_key, TypeLeafString.POINTER)
+        return leaf["pointer_mode"]
+
     def underlying_type(self, type_key: CvdumpTypeKey) -> CvdumpTypeKey:
         """Returns the type footprint of the given enum or bitfield."""
         leaf = self._expect_leaf(type_key, TypeLeafString.ENUM, TypeLeafString.BITFIELD)
@@ -420,7 +426,7 @@ class TypesDb:
         field_list = self._field_list(type_key)
         vbase = field_list.get("vbase")
         return ClassInfo(
-            has_vftable=field_list.get("has_vftable", False),
+            vftable_type=field_list.get("vftable_type"),
             vbptr_offset=vbase.vboffset if vbase is not None else None,
             virtual_bases=list(vbase.bases) if vbase is not None else [],
         )

@@ -2,7 +2,12 @@
 These are intended to work with any implementation of a type database."""
 
 from typing import Iterator
-from reccmp.cvdump.cvinfo import CvdumpTypeKey, CvdumpTypeMap, CVInfoTypeEnum
+from reccmp.cvdump.cvinfo import (
+    VOID_POINTER_BY_MODE,
+    CvdumpTypeKey,
+    CvdumpTypeMap,
+    CVInfoTypeEnum,
+)
 from reccmp.cvdump.types import (
     CvdumpKeyError,
     TypesDb,
@@ -60,11 +65,9 @@ def _composite_layout(types: TypesDb, key: CvdumpTypeKey) -> list[FieldListItem]
         FieldListItem(offset=base_offset, name="", type=base)
         for base, base_offset in types.base_classes(key).items()
     ]
-    if types.class_info(key).has_vftable:
-        # TODO: Assumes 32-bit pointers. (GH #573)
-        items.append(
-            FieldListItem(offset=0, type=CVInfoTypeEnum.T_32PVOID, name="vftable")
-        )
+    vftable_type = types.class_info(key).vftable_type
+    if vftable_type is not None:
+        items.append(FieldListItem(offset=0, type=vftable_type, name="vftable"))
 
     items += disjoint_members(types, key)
     items.sort(key=lambda item: item.offset)
@@ -81,8 +84,10 @@ def get_scalars(
             yield FieldListItem(offset, name, t.key)
 
         case TypeKind.POINTER:
-            # TODO: Assumes 32-bit pointers. (GH #573)
-            pointer = t.key if t.key.is_scalar() else CVInfoTypeEnum.T_32PVOID
+            if t.key.is_scalar():
+                pointer = t.key
+            else:
+                pointer = VOID_POINTER_BY_MODE[types.pointer_mode(t.key)]
             yield FieldListItem(offset, name, pointer)
 
         case TypeKind.ENUM | TypeKind.BITFIELD:
