@@ -8,7 +8,12 @@ from typing_extensions import Self
 from reccmp.formats import Image
 from reccmp.formats.exceptions import InvalidVirtualReadError
 from reccmp.compare.db import EntityDb, ReccmpMatch
-from reccmp.cvdump.cvinfo import CvdumpTypeKey, CvdumpTypeMap, CVInfoTypeEnum
+from reccmp.cvdump.cvinfo import (
+    CvdumpTypeKey,
+    CvdumpTypeMap,
+    CVInfoTypeEnum,
+    is_flat_pointer,
+)
 from reccmp.cvdump.types import (
     TypesDb,
     CvdumpKeyError,
@@ -342,7 +347,9 @@ class VariableComparator:
         for orig_val, recomp_val, member in zip(
             orig_data, recomp_data, layout.members, strict=True
         ):
-            if CvdumpTypeMap[member.type].pointer is not None:
+            if CvdumpTypeMap[member.type].pointer is not None and is_flat_pointer(
+                member.type
+            ):
                 match = self.is_pointer_match(orig_val, recomp_val)
 
                 if not match:

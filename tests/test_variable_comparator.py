@@ -131,6 +131,25 @@ def test_compare_pointer_diff(db: EntityDb, types: TypesDb):
     assert "Hello" in recomp_value
 
 
+def test_compare_far_pointer_by_value(db: EntityDb, types: TypesDb):
+    """TODO: #573. We will need more nuance for segmented (16-bit) pointers.
+    Far pointers are compared by value for now."""
+    create_matched_variable(db, 0, data_type=CVInfoTypeEnum.T_PFVOID)
+    with db.batch() as batch:
+        batch.set(ImageId.RECOMP, 8, name="Hello")
+        batch.match(4, 8)
+
+    orig = RawImage.from_memory(b"\x04\x00\x00\x00")
+    recomp = RawImage.from_memory(b"\x08\x00\x00\x00")
+    comparator = VariableComparator(db, types, orig, recomp)
+
+    c = comparator.compare_variable(get_match(db, 0))
+
+    assert c is not None
+    assert c.result == CompareResult.DIFF
+    assert c.compared[0].values == ("4", "8")
+
+
 def test_compare_null_pointer(db: EntityDb, types: TypesDb):
     """Pointer variables set to zero in both binaries are matches."""
     create_matched_variable(db, 0, data_type=CVInfoTypeEnum.T_32PVOID)

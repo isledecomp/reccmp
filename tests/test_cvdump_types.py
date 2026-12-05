@@ -14,7 +14,7 @@ from reccmp.compare.type_layout import (
     get_scalars,
     get_scalars_gapless,
 )
-from reccmp.cvdump.cvinfo import CVInfoTypeEnum
+from reccmp.cvdump.cvinfo import CVInfoTypeEnum, PointerMode
 from reccmp.cvdump.types import (
     ClassInfo,
     CvdumpTypeKey as TK,
@@ -185,6 +185,18 @@ TEST_LINES = """
     Derivation list type 0x0000, VT shape type 0x0000
     Size = 20, class name = ROIColorAlias, UDT(0x00002a76)
 
+0x2090 : Length = 10, Leaf = 0x1002 LF_POINTER
+	Pointer (NEAR32), Size: 0
+	Element type : 0x1266
+
+0x20fc : Length = 10, Leaf = 0x1002 LF_POINTER
+	Pointer (NEAR32), Size: 0
+	Element type : 0x20FB
+
+0x2b95 : Length = 10, Leaf = 0x1002 LF_POINTER
+	Pointer (NEAR32), Size: 0
+	Element type : 0x12A0
+
 0x22d4 : Length = 154, Leaf = 0x1203 LF_FIELDLIST
     list[0] = LF_VFUNCTAB, type = 0x20FC
     list[1] = LF_METHOD, count = 3, list = 0x22D0, name = 'MxVariable'
@@ -294,6 +306,10 @@ NESTED,     enum name = JukeBox::JukeBoxScript, UDT(0x00003cc2)
 	# members = 21,  field list type 0x4dee, CONSTRUCTOR,
 	Derivation list type 0x0000, VT shape type 0x12a0
 	Size = 436, class name = LegoRaceMap, UDT(0x00004def)
+
+0x4e11 : Length = 10, Leaf = 0x1002 LF_POINTER
+	Pointer (NEAR32), Size: 0
+	Element type : 0x34C7
 
 0x4db6 : Length = 30, Leaf = 0x1504 LF_CLASS
     # members = 16,  field list type 0x4db5, CONSTRUCTOR, OVERLOAD,
@@ -495,7 +511,7 @@ def test_virtual_base_classes(parser: TypesDb):
     """Make sure that virtual base classes are parsed correctly."""
 
     assert parser.class_info(TK(0x5592)) == ClassInfo(
-        has_vftable=True,
+        vftable_type=TK(0x4E11),
         vbptr_offset=4,
         virtual_bases=[
             VirtualBaseClass(type=TK(0x1183), index=1, direct=False),
@@ -1155,6 +1171,7 @@ def test_enum_with_containing_class_and_type_of_pointed_to():
         "type": "LF_POINTER",
         "containing_class": 0x1165,
         "pointer_type": "Pointer to member function",
+        "pointer_mode": PointerMode.NEAR32,
     }
 
 
@@ -1172,6 +1189,7 @@ def test_pointer_without_containing_class():
         "element_type": 0x2505,
         "type": "LF_POINTER",
         "pointer_type": "Pointer",
+        "pointer_mode": PointerMode.NEAR32,
     }
 
 
@@ -1218,12 +1236,14 @@ def test_cv_qualified_pointer_to_member():
         "type": "LF_POINTER",
         "containing_class": 0x1002,
         "pointer_type": "const Pointer to member",
+        "pointer_mode": PointerMode.NEAR32,
     }
     assert parser.from_key(TK(0x100C)) == {
         "element_type": 0x1004,
         "type": "LF_POINTER",
         "containing_class": 0x1002,
         "pointer_type": "volatile const Pointer to member function",
+        "pointer_mode": PointerMode.NEAR32,
     }
 
     for key, pointer_type in (
@@ -1258,6 +1278,7 @@ def test_pointer_restrict():
         "element_type": CVInfoTypeEnum.T_INT4,
         "type": "LF_POINTER",
         "pointer_type": "volatile const __restrict Pointer",
+        "pointer_mode": PointerMode.NEAR32,
     }
 
     assert parser.from_key(TK(0x1002))["pointer_type"] == "__restrict L-value Reference"
