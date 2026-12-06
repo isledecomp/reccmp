@@ -62,7 +62,7 @@ def _candidate_offsets(codes: bytes, patterns: set[bytes]) -> Iterator[int]:
 
 
 def find_pointers(image: PEImage) -> Mapping[int, int]:
-    """Map the location of each 32-bit (TODO: #573) pointer in the image to its destination.
+    """Map the location of each 32-bit pointer in the image to its destination.
     We do not restrict candidate addresses by their alignment.
     If the image has a relocation table, use it to read the pointer values.
     If not, search the image for pointers in any section that point to addresses in a data section.

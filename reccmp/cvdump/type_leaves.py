@@ -6,7 +6,7 @@ import logging
 from enum import Enum
 from typing import NamedTuple
 from typing_extensions import NotRequired, TypedDict
-from .cvinfo import CvdumpTypeKey
+from .cvinfo import CvdumpTypeKey, PointerMode
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +60,7 @@ class CvdumpParsedType(TypedDict):
     modification: NotRequired[str]
 
     # LF_FIELDLIST
-    has_vftable: NotRequired[bool]
+    vftable_type: NotRequired[CvdumpTypeKey]
     super: NotRequired[dict[CvdumpTypeKey, int]]
     vbase: NotRequired[VirtualBasePointer]
     members: NotRequired[list[FieldListItem]]
@@ -74,6 +74,7 @@ class CvdumpParsedType(TypedDict):
     element_type: NotRequired[CvdumpTypeKey]
     containing_class: NotRequired[CvdumpTypeKey]
     pointer_type: NotRequired[str]
+    pointer_mode: NotRequired[PointerMode]
 
     # LF_PROCEDURE / LF_MFUNCTION
     return_type: NotRequired[CvdumpTypeKey]
@@ -112,7 +113,7 @@ LIST_RE = re.compile(
 )
 
 # LF_FIELDLIST vtable indicator
-VTABLE_RE = re.compile(r"list\[\d+\] = LF_VFUNCTAB")
+VTABLE_RE = re.compile(r"list\[\d+\] = LF_VFUNCTAB, type = (?P<type>[^,\n]+)")
 
 # LF_FIELDLIST superclass indicator
 SUPERCLASS_RE = re.compile(
@@ -150,13 +151,22 @@ LF_ARGLIST_ARGCOUNT = re.compile(r".*argument count = (?P<argcount>\d+)")
 LF_ARGLIST_ENTRY = re.compile(r"list\[(?P<index>\d+)\] = (?P<arg_type>[?\w()]+)")
 
 LF_POINTER_RE = re.compile(
-    r"\s+(?P<type>.+\S) \(\w+\), Size: \d+\n\s+Element type : (?P<element_type>[^\n,]+)(?:, Containing class = (?P<containing_class>[^,]+),)?[\n,]"
+    r"\s+(?P<type>.+\S) \((?P<mode>\w+)\)(?:, Size: \d+)?\n\s+Element type : (?P<element_type>[^\n,]+)(?:, Containing class = (?P<containing_class>[^,]+),)?[\n,]"
 )
 
 LF_POINTER_TYPE_RE = re.compile(
     r"(?:volatile )?(?:const )?(?:__unaligned )?(?:__restrict )?"
     r"(?:Pointer|L-value Reference|Pointer to member|Pointer to member function|R-value Reference)"
 )
+
+POINTER_MODES = {
+    "__near": PointerMode.NEAR,
+    "__far": PointerMode.FAR,
+    "__huge": PointerMode.HUGE,
+    "NEAR32": PointerMode.NEAR32,
+    "FAR32": PointerMode.FAR32,
+    "__ptr64": PointerMode.PTR64,
+}
 
 LF_PROCEDURE_RE = re.compile(
     (
@@ -253,8 +263,8 @@ def read_fieldlist(leaf: str, leaf_type: str) -> CvdumpParsedType:
     obj: CvdumpParsedType = {"type": leaf_type}
     members: list[FieldListItem] = []
 
-    if VTABLE_RE.search(leaf) is not None:
-        obj["has_vftable"] = True
+    if (match := VTABLE_RE.search(leaf)) is not None:
+        obj["vftable_type"] = CvdumpTypeKey.from_str(match.group("type"))
 
     # Superclass is set here in the fieldlist rather than in LF_CLASS
     for match in SUPERCLASS_RE.finditer(leaf):
@@ -382,6 +392,7 @@ def read_pointer(leaf: str, leaf_type: str) -> CvdumpParsedType:
         "type": leaf_type,
         "element_type": CvdumpTypeKey.from_str(match.group("element_type")),
         "pointer_type": match.group("type"),
+        "pointer_mode": POINTER_MODES[match.group("mode")],
     }
 
     # `containing_class` is unset if not present
