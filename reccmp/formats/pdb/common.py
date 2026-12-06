@@ -11,6 +11,10 @@ PACKED_VALUE_MAP = {
 }
 
 
+def align_to(offset: int, align: int = 4) -> int:
+    return offset + (-offset % align)
+
+
 def read_packed_value(data: bytes, offset: int) -> tuple[int, int]:
     """Reference: PrintNumeric() in dumpsym7.cpp.
     Returns (value, new_offset)"""
