@@ -48,17 +48,68 @@ jobs:
         name: isle
         path: isle
 
+  racers:
+    name: Download LEGO Racers
+    uses: ./.github/workflows/binfile-racers.yml
+
+  prepare-racers:
+    name: Prepare racers
+    runs-on: ubuntu-latest
+    needs: racers
+    steps:
+
+    - name: Restore original binaries
+      uses: actions/cache/restore@v6
+      with:
+        path: binfiles
+        key: racersbin
+        fail-on-cache-miss: true
+
+    - name: Download source code
+      shell: bash
+      run: |
+        wget https://github.com/isledecomp/racers/archive/refs/tags/continuous.zip
+        unzip -q continuous.zip
+        mv racers-continuous racers
+        mv binfiles racers/binfiles
+
+    - name: Download recompiled binaries
+      shell: bash
+      run: |
+        wget https://github.com/isledecomp/racers/releases/download/continuous/LEGORacers.exe --directory-prefix=racers/build
+        wget https://github.com/isledecomp/racers/releases/download/continuous/LEGORacers.pdb --directory-prefix=racers/build
+        wget https://github.com/isledecomp/racers/releases/download/continuous/GolDP.dll --directory-prefix=racers/build
+        wget https://github.com/isledecomp/racers/releases/download/continuous/GolDP.pdb --directory-prefix=racers/build
+
+    - name: Download saved reports
+      shell: bash
+      run: |
+        wget https://github.com/isledecomp/racers/releases/download/continuous/LEGORACERSPROGRESS.json --directory-prefix=racers
+        wget https://github.com/isledecomp/racers/releases/download/continuous/GOLDPPROGRESS.json --directory-prefix=racers
+
+    - name: Upload racers
+      uses: actions/upload-artifact@v7
+      with:
+        name: racers
+        path: racers
+
   integration:
     name: ${{ matrix.platform.name }} ${{ matrix.target }}
     runs-on: ${{ matrix.platform.os }}
-    needs: prepare
+    needs: [prepare, prepare-racers]
     strategy:
       fail-fast: false
       matrix:
         platform:
           - { name: 'Windows', os: 'windows-latest' }
           - { name: 'Linux',   os: 'ubuntu-latest' }
-        target: [LEGO1, ISLE, CONFIG]
+        target: [LEGO1, ISLE, CONFIG, LEGORACERS, GOLDP]
+        include:
+          - { target: LEGO1,      project: isle,   pdb: LEGO1.pdb }
+          - { target: ISLE,       project: isle,   pdb: ISLE.pdb }
+          - { target: CONFIG,     project: isle,   pdb: CONFIG.pdb }
+          - { target: LEGORACERS, project: racers, pdb: LEGORacers.pdb }
+          - { target: GOLDP,      project: racers, pdb: GolDP.pdb }
 
     steps:
 
@@ -81,15 +132,15 @@ jobs:
         sudo apt-get update
         sudo apt-get install -y --no-install-recommends wine wine32:i386
 
-    - name: Restore isle
+    - name: Restore project
       uses: actions/download-artifact@v8
       with:
-        name: isle
-        path: isle
+        name: ${{ matrix.project }}
+        path: ${{ matrix.project }}
 
     - name: Touch recompiled binaries
       shell: bash
-      working-directory: ./isle
+      working-directory: ./${{ matrix.project }}
       run: |
         # Bump the modified time of the artifact files. reccmp-daemon checks against the mtimes
         # of each source code file to check whether the project is stale (needs a recompile).
@@ -97,14 +148,14 @@ jobs:
 
     - name: Detect binaries
       shell: bash
-      working-directory: ./isle
+      working-directory: ./${{ matrix.project }}
       run: |
         reccmp-project detect --search-path binfiles
         reccmp-project detect --what recompiled --search-path build
 
     - name: Run reccmp
       shell: bash
-      working-directory: ./isle
+      working-directory: ./${{ matrix.project }}
       run: |
         reccmp-reccmp --target ${{ matrix.target }} | tee result.txt
 
@@ -125,21 +176,21 @@ jobs:
 
     - name: Diff against saved report
       shell: bash
-      working-directory: ./isle
+      working-directory: ./${{ matrix.project }}
       run: |
         reccmp-reccmp --target ${{ matrix.target }} --diff ${{ matrix.target }}PROGRESS.json 2>&1 | tee diff.txt
         ! grep -q -e 'Traceback (most recent call last)' -e 'Could not open JSON report file' diff.txt
 
     - name: Run reccmp on one function
       shell: bash
-      working-directory: ./isle
+      working-directory: ./${{ matrix.project }}
       run: |
         reccmp-reccmp --target ${{ matrix.target }} --verbose $FUNC_ADDR
 
     - name: Run reccmp-daemon
       timeout-minutes: 1
       shell: bash
-      working-directory: ./isle
+      working-directory: ./${{ matrix.project }}
       run: |
         reccmp-daemon start --target ${{ matrix.target }}
 
@@ -162,47 +213,47 @@ jobs:
 
     - name: Run aggregate
       shell: bash
-      working-directory: ./isle
+      working-directory: ./${{ matrix.project }}
       run: |
         reccmp-aggregate --diff ${{ matrix.target }}PROGRESS.json ${{ matrix.target }}PROGRESS.json
         reccmp-aggregate --samples ${{ matrix.target }}PROGRESS.json ${{ matrix.target }}PROGRESS.json --output output.json
 
     - name: Run datacmp
       shell: bash
-      working-directory: ./isle
+      working-directory: ./${{ matrix.project }}
       run: |
         reccmp-datacmp --target ${{ matrix.target }} 2>&1 | tee output.txt || true
         ! grep -q 'Traceback (most recent call last)' output.txt
 
     - name: Run decomplint
       shell: bash
-      working-directory: ./isle
+      working-directory: ./${{ matrix.project }}
       run: |
         reccmp-decomplint --target ${{ matrix.target }} 2>&1 | tee output.txt || true
         ! grep -q 'Traceback (most recent call last)' output.txt
 
     - name: Run roadmap
       shell: bash
-      working-directory: ./isle
+      working-directory: ./${{ matrix.project }}
       run: |
         reccmp-roadmap --target ${{ matrix.target }}
 
     - name: Run stackcmp
       shell: bash
-      working-directory: ./isle
+      working-directory: ./${{ matrix.project }}
       run: |
         reccmp-stackcmp --target ${{ matrix.target }} $FUNC_ADDR
 
     - name: Run verexp
       shell: bash
-      working-directory: ./isle
+      working-directory: ./${{ matrix.project }}
       run: |
         reccmp-verexp --target ${{ matrix.target }} 2>&1 | tee output.txt || true
         ! grep -q 'Traceback (most recent call last)' output.txt
 
     - name: Run vtable
       shell: bash
-      working-directory: ./isle
+      working-directory: ./${{ matrix.project }}
       run: |
         reccmp-vtable --target ${{ matrix.target }} 2>&1 | tee output.txt || true
         ! grep -q 'Traceback (most recent call last)' output.txt
@@ -210,12 +261,12 @@ jobs:
     - name: Check PDB against cvdump
       shell: bash
       run: |
-        python .github/scripts/check_pdb_parser.py isle/build/${{ matrix.target }}.pdb 2>/dev/null
+        python .github/scripts/check_pdb_parser.py ${{ matrix.project }}/build/${{ matrix.pdb }} 2>/dev/null
 
     - name: Read PUBLICS section
       shell: bash
-      working-directory: ./isle
+      working-directory: ./${{ matrix.project }}
       run: |
-        reccmp-cvdump -p build/${{ matrix.target }}.pdb -o publics.txt
+        reccmp-cvdump -p build/${{ matrix.pdb }} -o publics.txt
         grep -q '^\*\*\* PUBLICS' publics.txt
         test "$(grep -c '^S_PUB32: \[' publics.txt)" -gt 0
