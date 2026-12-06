@@ -1,0 +1,27 @@
+name: Download LEGO Racers binaries
+
+on:
+  workflow_call:
+
+jobs:
+  racers:
+    runs-on: ubuntu-latest
+    steps:
+
+    - name: Restore original binaries
+      id: cache
+      uses: actions/cache@v6
+      with:
+        path: binfiles
+        key: racersbin
+
+    - name: Download original racers binaries
+      if: ${{ !steps.cache.outputs.cache-hit }}
+      run: |
+        wget https://legoisland.org/download/LEGORacers.exe --directory-prefix=binfiles
+        wget https://legoisland.org/download/GolDP.dll --directory-prefix=binfiles
+
+    - name: Verify files
+      run: |
+        echo "fe9e881cfa3ffc208db23ab8057ecc5697bad94d2752e8eccf6c79b10a5c1103 binfiles/LEGORacers.exe" | sha256sum --check
+        echo "37856363c936c6baeb3bdbed69de182d9ecb92752b36e6db444369117e80fdba binfiles/GolDP.dll" | sha256sum --check

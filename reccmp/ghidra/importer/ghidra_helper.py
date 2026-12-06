@@ -51,6 +51,7 @@ def get_ghidra_type(api: FlatProgramAPI, entity_name: SanitizedEntityName) -> Da
 
 
 def get_or_add_pointer_type(api: FlatProgramAPI, pointee: DataType) -> DataType:
+    # TODO: #573. We will need more nuance for segmented (16-bit) pointers.
     new_pointer_data_type = PointerDataType(pointee)
     new_pointer_data_type.setCategoryPath(pointee.getCategoryPath())
     return add_data_type_or_reuse_existing(api, new_pointer_data_type)

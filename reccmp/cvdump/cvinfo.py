@@ -3,7 +3,7 @@ https://github.com/microsoft/microsoft-pdb/blob/master/include/cvinfo.h
 See `LICENSE.cvdump.txt` for details.
 """
 
-from enum import Enum
+from enum import Enum, auto
 from types import MappingProxyType
 from typing import NamedTuple
 
@@ -759,3 +759,29 @@ class CVInfoTypeEnum(CvdumpTypeKey, Enum):
 
 
 CvdumpTypeMap = MappingProxyType({cv.key: cv for cv in _CVINFO_TYPES})
+
+
+class PointerMode(Enum):
+    NEAR = auto()
+    FAR = auto()
+    HUGE = auto()
+    NEAR32 = auto()
+    FAR32 = auto()
+    PTR64 = auto()
+
+
+VOID_POINTER_BY_MODE = MappingProxyType(
+    {
+        PointerMode.NEAR: CVInfoTypeEnum.T_PVOID,
+        PointerMode.FAR: CVInfoTypeEnum.T_PFVOID,
+        PointerMode.HUGE: CVInfoTypeEnum.T_PHVOID,
+        PointerMode.NEAR32: CVInfoTypeEnum.T_32PVOID,
+        PointerMode.FAR32: CVInfoTypeEnum.T_32PFVOID,
+        PointerMode.PTR64: CVInfoTypeEnum.T_64PVOID,
+    }
+)
+
+
+def is_flat_pointer(key: CvdumpTypeKey) -> bool:
+    """Reference: CV_MODE() from cvinfo.h. Checking for CV_TM_NPTR32 (4) or CV_TM_NPTR64 (6)."""
+    return (key & 0x0700) >> 8 in (4, 6)

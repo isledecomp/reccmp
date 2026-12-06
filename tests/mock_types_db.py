@@ -46,4 +46,4 @@ class MockTypesDb(TypesDb):
 
     def class_info(self, type_key: CvdumpTypeKey) -> ClassInfo:
         assert type_key in self.structs
-        return ClassInfo(has_vftable=False, vbptr_offset=None, virtual_bases=[])
+        return ClassInfo(vftable_type=None, vbptr_offset=None, virtual_bases=[])

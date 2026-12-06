@@ -24,7 +24,7 @@ from ghidra.program.model.data import (
 
 from reccmp.cvdump.types import ClassInfo, CvdumpKeyError, TypeInfo, TypeKind
 from reccmp.compare.type_layout import disjoint_members
-from reccmp.cvdump.cvinfo import CVInfoTypeEnum, CvdumpTypeKey
+from reccmp.cvdump.cvinfo import VOID_POINTER_BY_MODE, CVInfoTypeEnum, CvdumpTypeKey
 
 from .entity_names import NamespacePath, SanitizedEntityName, sanitize_name
 from .exceptions import (
@@ -332,10 +332,12 @@ class PdbTypeImporter:
     def _get_components_from_members(
         self, type_key: CvdumpTypeKey, class_info: ClassInfo
     ) -> Iterator[GhidraFieldListItem]:
-        if class_info.has_vftable:
-            # TODO: Assumes 32-bit pointer. (GH #573)
+        if class_info.vftable_type is not None:
+            vftable_mode = self.types.pointer_mode(class_info.vftable_type)
             yield GhidraFieldListItem(
-                type=self.import_pdb_type_into_ghidra(CVInfoTypeEnum.T_32PVOID),
+                type=self.import_pdb_type_into_ghidra(
+                    VOID_POINTER_BY_MODE[vftable_mode]
+                ),
                 offset=0,
                 name="vftable",
             )

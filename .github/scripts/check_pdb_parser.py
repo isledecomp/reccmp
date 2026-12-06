@@ -40,7 +40,11 @@ def read_type(types: TypesDb, key: CvdumpTypeKey) -> dict[str, Any]:
 
     resolved = info.key
     match info.kind:
-        case TypeKind.POINTER | TypeKind.ARRAY:
+        case TypeKind.POINTER:
+            results["element_type"] = call(lambda: types.element_type(resolved))
+            results["pointer_mode"] = call(lambda: types.pointer_mode(resolved))
+
+        case TypeKind.ARRAY:
             results["element_type"] = call(lambda: types.element_type(resolved))
 
         case TypeKind.STRUCT | TypeKind.CLASS:
