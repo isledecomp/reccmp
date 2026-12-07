@@ -18,7 +18,7 @@ jobs:
       shell: bash
       id: install
       run: |
-        pip install -r requirements.txt -r requirements-tests.txt
+        pip install -e ".[tests]"
 
     - name: Run black
       if: ${{ always() && steps.install.outcome == 'success' }}
