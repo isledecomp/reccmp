@@ -15,9 +15,6 @@ class TextFile(NamedTuple):
 
     @classmethod
     def from_file(cls, path: Path, *, encoding: str = "utf-8") -> "TextFile":
-        # Resolve the path here to remove any '..' references
-        # and produce the most concise path-like string.
-        path = path.resolve()
         with path.open("r", encoding=encoding) as f:
             return cls(path, f.read())
 
