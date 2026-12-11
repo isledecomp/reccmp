@@ -87,7 +87,7 @@ _PARENT_TYPES = _GLOBAL_PROC_TYPES | _LOCAL_PROC_TYPES | _BLOCK_TYPES | _THUNK_T
 """Record types that may contain child records."""
 
 
-_REGISTER_NAMES = {
+_REGISTER_NAMES_X86 = {
     1: "al",
     2: "cl",
     3: "dl",
@@ -129,7 +129,7 @@ def _register_name(reg: int) -> str:
         # 16t records may use `dx:ax` format instead of `eax`.
         return f"{_register_name(reg >> 8)}:{_register_name(reg & 0xFF)}"
 
-    return _REGISTER_NAMES.get(reg, f"reg{reg}")
+    return _REGISTER_NAMES_X86.get(reg, f"reg{reg}")
 
 
 def _read_name(data: bytes, offset: int, record_type: int) -> str:
