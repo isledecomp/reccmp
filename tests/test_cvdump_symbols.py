@@ -63,6 +63,26 @@ def test_local_proc():
     assert parser.symbols[0].func_type == CvdumpTypeKey(0x1078)
 
 
+PROC_WITH_MULTIPLE_FLAGS = """\
+(0000D4) S_GPROC32: [0001:0006D710], Cb: 00000014, Type:             0x1004, _EH_epilog3
+         Parent: 00000000, End: 00000108, Next: 00000000
+         Debug start: 00000000, Debug end: 00000014
+         Flags: Frame Ptr Present, Optimized Debug Info
+
+(000108) S_END
+"""
+
+
+def test_frame_pointer_with_other_flags():
+    """Should extract the "Frame Ptr Present" flag in a procedure with multiple flags."""
+    parser = CvdumpSymbolsParser()
+    for line in PROC_WITH_MULTIPLE_FLAGS.split("\n"):
+        parser.read_line(line)
+
+    assert len(parser.symbols) == 1
+    assert parser.symbols[0].frame_pointer_present is True
+
+
 LDATA32_INSIDE_FUNCTION = """\
 (004368) S_GPROC32: [0001:00050A28], Cb: 000000B5, Type:             0x1010, GetCDPathFromPathsTxtFile
 
