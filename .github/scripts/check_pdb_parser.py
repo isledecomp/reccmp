@@ -13,6 +13,8 @@ from reccmp.cvdump import Cvdump
 from reccmp.cvdump.cvinfo import CvdumpTypeKey
 from reccmp.cvdump.parser import LineValue
 from reccmp.cvdump.pdb_lines import read_lines
+from reccmp.cvdump.pdb_symbols import read_symbols
+from reccmp.cvdump.symbols import SymbolsEntry
 from reccmp.cvdump.pdb_types import PdbTypes
 from reccmp.cvdump.types import (
     TypesDb,
@@ -171,12 +173,38 @@ def compare_lines(
     return False
 
 
+def compare_symbols(expected: list[SymbolsEntry], actual: list[SymbolsEntry]) -> bool:
+    """Check that both parsers return the same functions in the same order,
+    with the same stack/register variables and static variables."""
+    if expected == actual:
+        n_vars = sum(len(s.symbols) + len(s.static_variables) for s in actual)
+        print(f"symbols OK ({len(actual)} functions, {n_vars} variables)")
+        return True
+
+    print(
+        f"symbols FAIL: cvdump {len(expected)} functions; custom {len(actual)} functions"
+    )
+    diffs = [(i, a, b) for i, (a, b) in enumerate(zip(expected, actual)) if a != b]
+    print(f"  {len(diffs)} functions differ")
+    for i, a, b in diffs[:10]:
+        print(f"  function {i}:")
+        print(f"    cvdump: {a!r}")
+        print(f"    custom: {b!r}")
+
+    for s in expected[len(actual) :]:
+        print(f"  only cvdump: {s!r}")
+    for s in actual[len(expected) :]:
+        print(f"  only custom: {s!r}")
+
+    return False
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pdb", help="PDB file to check")
     args = parser.parse_args()
 
-    cvdump = Cvdump(args.pdb).types().lines().run()
+    cvdump = Cvdump(args.pdb).types().lines().symbols().run()
     with open(args.pdb, "rb") as f:
         streams = open_pdb(f.read())
 
@@ -185,6 +213,7 @@ def main() -> int:
         compare_types(cvdump.types, pdb_types),
         compare_names(cvdump.types, pdb_types),
         compare_lines(cvdump.lines, read_lines(streams)),
+        compare_symbols(cvdump.symbols, read_symbols(streams)),
     ]
     return 0 if all(checks) else 1
 
