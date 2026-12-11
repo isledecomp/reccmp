@@ -45,16 +45,24 @@ class ModuleInfo:
     obj_name: str
 
 
-def read_modules(pdb: PDBStreams) -> list[ModuleInfo]:
+def read_dbi(pdb: PDBStreams) -> tuple[DBIHeader, bytes] | None:
     try:
         data = pdb.get_stream(StreamIndex.DBI)
     except KeyError:
-        return []
+        return None
 
     if not data:
+        return None
+
+    return (DBIHeader.from_bytes(data), data)
+
+
+def read_modules(pdb: PDBStreams) -> list[ModuleInfo]:
+    dbi = read_dbi(pdb)
+    if dbi is None:
         return []
 
-    header = DBIHeader.from_bytes(data)
+    header, data = dbi
     offset = header.header_size
     modi_end = offset + header.module_info_size
 

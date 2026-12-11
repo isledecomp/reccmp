@@ -296,7 +296,7 @@ def suggest_order(results: list[RoadmapRow], module_map: ModuleMap, match_type: 
 
     for start, module in computed_order:
         lib = module_map.get_lib_for_module(module)
-        if lib is None:
+        if not lib:
             lib = get_cmakefiles_prefix(module)
 
         if start < library_order.get(lib, 0xFFFFFFFFF):

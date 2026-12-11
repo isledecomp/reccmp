@@ -1,9 +1,10 @@
-from struct import unpack_from
+from struct import iter_unpack, unpack_from
 from typing import Iterator
 from reccmp.formats.pdb.common import read_pascal_string, read_sz_string
-from reccmp.formats.pdb.dbi import read_modules
+from reccmp.formats.pdb.dbi import read_dbi, read_modules
 from reccmp.formats.pdb.msf import PDBStreams
 from .cvinfo import CvdumpTypeKey
+from .parser import GdataEntry, PublicsEntry
 from .symbols import LdataEntry, StackOrRegisterSymbol, SymbolsEntry
 
 
@@ -47,6 +48,12 @@ class SymbolType:
     S_LPROC32 = 0x110F
     S_GPROC32 = 0x1110
 
+
+_GLOBAL_DATA_TYPES = {
+    SymbolType.S_GDATA32_16t,
+    SymbolType.S_GDATA32_ST,
+    SymbolType.S_GDATA32,
+}
 
 _LOCAL_DATA_TYPES = {
     SymbolType.S_LDATA32_16t,
@@ -291,3 +298,71 @@ def read_symbols(pdb: PDBStreams) -> list[SymbolsEntry]:
             pdb.get_stream(module.stream_id), module.symbol_size
         )
     ]
+
+
+def _iter_gsi_records(
+    symbol_records: bytes, hash_data: bytes
+) -> Iterator[tuple[int, int]]:
+    """Walk the hash buckets in the GSI hash table and yield (record type, offset) for each symbol record."""
+    if hash_data[:4] == b"\xff\xff\xff\xff":
+        # struct GSIHashHdr
+        (hr_size,) = unpack_from("<8xI", hash_data)
+        hr_data = hash_data[16:][:hr_size]
+    else:
+        # Reference: iphrHash, gsi.cpp
+        hr_data = hash_data[: len(hash_data) - 4 * 4097]
+
+    # Reference: HRFile, gsi.h.
+    for off, _ in iter_unpack("<2i", hr_data):
+        # Convert 0-based offsets to 1-based. Reference: fixSymRecs, gsi.cpp.
+        (rtype,) = unpack_from("<2xH", symbol_records, offset=off - 1)
+        yield (rtype, off - 1)
+
+
+def read_publics(pdb: PDBStreams) -> list[PublicsEntry]:
+    dbi = read_dbi(pdb)
+    if dbi is None:
+        return []
+
+    header, _ = dbi
+    symbol_records = pdb.get_stream(header.symbol_stream_id)
+    data = pdb.get_stream(header.public_stream_id)
+
+    # Reference: PSGSIHDR, gsi.h
+    (sym_hash_size,) = unpack_from("<I", data)
+    hash_data = data[28:][:sym_hash_size]
+
+    return [
+        PublicsEntry("S_PUB32", *_read_data_sym(symbol_records, offset, rtype))
+        for rtype, offset in _iter_gsi_records(symbol_records, hash_data)
+    ]
+
+
+def read_globals(pdb: PDBStreams) -> list[GdataEntry]:
+    dbi = read_dbi(pdb)
+    if dbi is None:
+        return []
+
+    header, _ = dbi
+    symbol_records = pdb.get_stream(header.symbol_stream_id)
+    hash_data = pdb.get_stream(header.global_stream_id)
+
+    output = []
+    for rtype, record_offset in _iter_gsi_records(symbol_records, hash_data):
+        if rtype not in _GLOBAL_DATA_TYPES and rtype not in _LOCAL_DATA_TYPES:
+            continue
+
+        section, offset, typ, name = _read_data_sym(
+            symbol_records, record_offset, rtype
+        )
+        output.append(
+            GdataEntry(
+                section=section,
+                offset=offset,
+                type=CvdumpTypeKey(typ),
+                name=name,
+                is_global=rtype in _GLOBAL_DATA_TYPES,
+            )
+        )
+
+    return output
