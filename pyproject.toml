@@ -1,14 +1,77 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "reccmp"
+version = "0.1.10"
 description = "Collection of decompilation tools."
+license = "AGPL-3.0-or-later"
 license-files = ["COPYING", "reccmp/bin/LICENSE*.txt"]
 readme = "docs/intro.md"
-dynamic = ["classifiers", "dependencies", "license", "scripts", "version"]
 requires-python = ">= 3.11"
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Topic :: Software Development :: Disassemblers",
+    "Topic :: Utilities",
+    "Typing :: Typed",
+]
+dependencies = [
+    "capstone==5.0.9",
+    "colorama>=0.4.6",
+    "pystache==0.6.8",
+    "pydantic==2.14.4",
+    "ruamel.yaml==0.19.1",
+    "pydemumble==0.0.1",
+    "pyghidra==3.2.0",
+    "aiohttp==3.14.5",
+]
+
+[project.optional-dependencies]
+tests = [
+    "pytest==9.2.0",
+    "black==26.10.1",
+    "codespell==2.4.3",
+    "pylint==4.1.5",
+    "mypy==2.4.1",
+    "types-colorama>=0.4.15.20260508",
+    # Note: This version should be kept in sync with the docker image in /.github/workflows/unittest-ghidra.yml
+    "ghidra-stubs==12.2",
+    "java-stubs-converted-strings==0.1.0",
+]
+
+[project.scripts]
+reccmp-aggregate = "reccmp.tools.aggregate:main"
+reccmp-cvdump = "reccmp.tools.cvdump:main"
+reccmp-daemon = "reccmp.tools.daemon:main"
+reccmp-datacmp = "reccmp.tools.datacmp:main"
+reccmp-decomplint = "reccmp.tools.decomplint:main"
+reccmp-project = "reccmp.tools.project:main"
+reccmp-reccmp = "reccmp.tools.asmcmp:main"
+reccmp-roadmap = "reccmp.tools.roadmap:main"
+reccmp-stackcmp = "reccmp.tools.stackcmp:main"
+reccmp-verexp = "reccmp.tools.verexp:main"
+reccmp-vtable = "reccmp.tools.vtable:main"
+reccmp-ghidra-import = "reccmp.ghidra.ghidra_import:main"
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+exclude = ["tests*"]
+namespaces = false
 
 [flake8]
 max-line-length = 120
-
 
 [tool.mypy]
 check_untyped_defs = true
@@ -21,4 +84,5 @@ follow_imports_for_stubs = true
 [tool.pytest.ini_options]
 # The default `.pytest_cache` path is rejected by Ghidra 12.1.
 cache_dir="pytest_cache"
+testpaths = ['tests']
 xfail_strict=true

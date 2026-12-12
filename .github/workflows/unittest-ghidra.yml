@@ -8,7 +8,7 @@ jobs:
     runs-on: 'ubuntu-latest'
 
     container:
-      # Note: This version should be kept in sync with the type stubs in /requirements-tests.txt
+      # Note: This version should be kept in sync with the type stubs in /pyproject.toml
       image: blacktop/ghidra:12.2
       env:
         # not set by default for some reason
@@ -47,7 +47,7 @@ jobs:
       shell: bash
       run: |
         source .venv/bin/activate
-        pip install -r requirements.txt -r requirements-tests.txt
+        pip install -e ".[tests]"
 
     - name: Run unit tests
       shell: bash

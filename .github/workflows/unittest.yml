@@ -39,7 +39,7 @@ jobs:
     - name: Install python libraries
       shell: bash
       run: |
-        pip install -r requirements.txt -r requirements-tests.txt
+        pip install -e ".[tests]"
 
     - name: Run unit tests
       shell: bash

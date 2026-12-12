@@ -3,8 +3,7 @@
 Your contributions are very much appreciated! If you want to work on this tool, we recommend you do the following:
 
 1. Set up a virtual environment in this directory.
-2. Install this project within itself in editable mode: `pip install -e .`
-3. Install the dev requirements: `pip install -r requirements-tests.txt`
+2. Install this project within itself in editable mode, with the dev requirements: `pip install -e ".[tests]"`
 
 If you also have a decompilation project, we recommend the following:
 
