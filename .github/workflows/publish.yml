@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Upload the dev build to PyPI'
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -15,6 +21,8 @@ jobs:
         with:
           python-version: '3.15'
 
+      - run: python .github/scripts/stamp_version.py
+
       - run: |
           pip install build
           python -m build
@@ -25,6 +33,7 @@ jobs:
 
   publish:
     needs: build
+    if: github.ref_type == 'tag' || inputs.publish
     name: Upload release to PyPI
     runs-on: ubuntu-latest
     environment:
@@ -42,6 +51,7 @@ jobs:
         uses: pypa/gh-action-pypi-publish@release/v1
 
       - name: Create GitHub Release
+        if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v3.0.4
         with:
           tag_name: ${{ github.ref_name }}
@@ -52,7 +62,7 @@ jobs:
             *.tar.gz
 
   rollback:
-    if: ${{ always() && needs.build.result == 'success' && needs.publish.result == 'failure' }}
+    if: ${{ always() && github.ref_type == 'tag' && needs.build.result == 'success' && needs.publish.result == 'failure' }}
     needs:
       - build
       - publish
