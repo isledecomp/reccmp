@@ -11,13 +11,12 @@ import bisect
 import csv
 import logging
 import os
-from pathlib import Path
 import statistics
 from typing import Iterator, NamedTuple
 import reccmp
 from reccmp.formats import PEImage
 from reccmp.compare.db import ReccmpEntity
-from reccmp.cvdump import Cvdump
+from reccmp.cvdump import CvdumpParser
 from reccmp.compare import Compare
 from reccmp.formats.exceptions import InvalidVirtualAddressError
 from reccmp.types import EntityType
@@ -45,8 +44,7 @@ class ModuleMap:
     """Load a subset of sections from the pdb to allow you to look up the
     module number based on the recomp address."""
 
-    def __init__(self, pdb: Path, binfile: PEImage) -> None:
-        cvdump = Cvdump(str(pdb)).section_contributions().modules().run()
+    def __init__(self, cvdump: CvdumpParser, binfile: PEImage) -> None:
         self.module_lookup: dict[int, tuple[str, str]] = {
             m.id: (m.lib, m.obj) for m in cvdump.modules
         }
@@ -296,7 +294,7 @@ def suggest_order(results: list[RoadmapRow], module_map: ModuleMap, match_type: 
 
     for start, module in computed_order:
         lib = module_map.get_lib_for_module(module)
-        if lib is None:
+        if not lib:
             lib = get_cmakefiles_prefix(module)
 
         if start < library_order.get(lib, 0xFFFFFFFFF):
@@ -409,7 +407,7 @@ def main() -> int:
     if not isinstance(orig_bin, PEImage) or not isinstance(recomp_bin, PEImage):
         raise ValueError("`roadmap` currently only supports 32-bit PE images")
 
-    module_map = ModuleMap(target.recompiled_pdb, recomp_bin)
+    module_map = ModuleMap(engine.cvdump_analysis.parser, recomp_bin)
 
     def is_same_section(orig: int, recomp: int) -> bool:
         """

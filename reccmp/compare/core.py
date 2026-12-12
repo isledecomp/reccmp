@@ -280,6 +280,7 @@ class Compare:
             .publics()
             .symbols()
             .section_contributions()
+            .modules()
             .types()
             .run()
         )
