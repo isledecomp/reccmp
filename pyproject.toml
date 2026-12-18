@@ -39,9 +39,9 @@ dependencies = [
 [project.optional-dependencies]
 tests = [
     "pytest==9.2.0",
-    "black==26.10.1",
+    "black==26.12.0",
     "codespell==2.4.3",
-    "pylint==4.1.5",
+    "pylint==4.2.0",
     "mypy==2.4.1",
     "types-colorama>=0.4.15.20260508",
     # Note: This version should be kept in sync with the docker image in /.github/workflows/unittest-ghidra.yml
