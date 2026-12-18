@@ -1,0 +1,28 @@
+name: CI
+
+on: [push, pull_request]
+
+jobs:
+  build:
+    name: Build
+    uses: ./.github/workflows/build.yml
+
+  test:
+    name: Test
+    needs: build
+    uses: ./.github/workflows/unittest.yml
+
+  ghidra:
+    name: Test with Ghidra
+    needs: build
+    uses: ./.github/workflows/unittest-ghidra.yml
+
+  integration:
+    name: Integration
+    needs: build
+    uses: ./.github/workflows/integration.yml
+
+  playwright:
+    name: Playwright Tests
+    needs: build
+    uses: ./.github/workflows/playwright.yml

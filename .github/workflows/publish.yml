@@ -13,23 +13,8 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.15'
-
-      - run: python .github/scripts/stamp_version.py
-
-      - run: |
-          pip install build
-          python -m build
-
-      - uses: actions/upload-artifact@v7
-        with:
-          path: ./dist
+    name: Build
+    uses: ./.github/workflows/build.yml
 
   publish:
     needs: build
@@ -45,6 +30,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
+          name: dist
           path: ./dist
 
       - name: Publish package distributions to PyPI

@@ -1,6 +1,7 @@
 name: Integration
 
-on: [push, pull_request]
+on:
+  workflow_call:
 
 env:
   WINEDEBUG: -all
@@ -128,10 +129,16 @@ jobs:
       with:
         python-version: '3.15'
 
+    - name: Download reccmp build
+      uses: actions/download-artifact@v8
+      with:
+        name: dist
+        path: dist
+
     - name: Install reccmp
       shell: bash
       run: |
-        python -m pip install .
+        python -m pip install dist/*.whl
 
     - name: Restore project
       uses: actions/download-artifact@v8

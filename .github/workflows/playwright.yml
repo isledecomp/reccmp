@@ -1,6 +1,7 @@
 name: Playwright Tests
 
-on: [push, pull_request]
+on:
+  workflow_call:
 
 jobs:
   test:
@@ -14,10 +15,16 @@ jobs:
       with:
         python-version: '3.15'
 
+    - name: Download reccmp build
+      uses: actions/download-artifact@v8
+      with:
+        name: dist
+        path: dist
+
     - name: Install reccmp
       shell: bash
       run: |
-        pip install .
+        pip install dist/*.whl
 
     - name: Create HTML file
       shell: bash
