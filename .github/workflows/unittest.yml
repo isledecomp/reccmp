@@ -40,7 +40,7 @@ jobs:
     - name: Download reccmp build
       uses: actions/download-artifact@v8
       with:
-        name: dist
+        name: dist-${{ runner.os }}-x64
         path: dist
 
     - name: Install python libraries

@@ -18,7 +18,7 @@ jobs:
     - name: Download reccmp build
       uses: actions/download-artifact@v8
       with:
-        name: dist
+        name: dist-Linux-x64
         path: dist
 
     - name: Install reccmp

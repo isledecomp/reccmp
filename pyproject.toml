@@ -1,6 +1,6 @@
 [build-system]
-requires = ["setuptools>=77"]
-build-backend = "setuptools.build_meta"
+requires = ["maturin>=1.14,<2"]
+build-backend = "maturin"
 
 [project]
 name = "reccmp"
@@ -63,12 +63,10 @@ reccmp-verexp = "reccmp.tools.verexp:main"
 reccmp-vtable = "reccmp.tools.vtable:main"
 reccmp-ghidra-import = "reccmp.ghidra.ghidra_import:main"
 
-[tool.setuptools]
-include-package-data = true
-
-[tool.setuptools.packages.find]
-exclude = ["tests*"]
-namespaces = false
+[tool.maturin]
+module-name = "reccmp._native"
+python-packages = ["reccmp"]
+exclude = ["reccmp/**/__pycache__/**"]
 
 [flake8]
 max-line-length = 120

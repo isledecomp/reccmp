@@ -15,3 +15,10 @@ dist
 # General
 dev_config.json
 ghidra_import.log
+
+# Rust
+/target
+reccmp/_native.*.so
+reccmp/_native.so
+reccmp/_native.pyd
+reccmp/_native.pdb
