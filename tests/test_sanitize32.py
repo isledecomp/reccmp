@@ -8,49 +8,59 @@ from reccmp.compare.asm.replacement import (
     NameReplacementProtocol,
     OperandType,
 )
-from reccmp.compare.asm.instgen import DisasmLiteTuple
+from reccmp.compare.asm.instgen import get_disassembler
+
+
+def sanitize(p: ParseAsm, code: bytes) -> str:
+    """Disassemble and symbolicate in one pass.
+    This is a bridge to a refactored symbolication (sanitization) step that does not use strings as input.
+    """
+    [inst] = get_disassembler(p.is_32bit).disasm_lite(code, 0x1000)
+    _, op_str = p.sanitize(inst)
+    return op_str
+
 
 REGISTER_ONLY_INSTRUCTIONS = (
     # No operands
-    (0x1000, 1, "sti", ""),
-    (0x1000, 1, "ret", ""),
+    pytest.param(b"\xfb", "", id="sti"),
+    pytest.param(b"\xc3", "", id="ret"),
     # One operand
-    (0x1000, 1, "push", "eax"),
-    (0x1000, 2, "call", "eax"),
+    pytest.param(b"\x50", "eax", id="push eax"),
+    pytest.param(b"\xff\xd0", "eax", id="call eax"),
     # Two operands
-    (0x1000, 2, "cmp", "eax, edx"),
+    pytest.param(b"\x39\xd0", "eax, edx", id="cmp eax, edx"),
 )
 
 
-@pytest.mark.parametrize("inst", REGISTER_ONLY_INSTRUCTIONS)
-def test_nothing_to_replace(inst: DisasmLiteTuple):
+@pytest.mark.parametrize("code, expected", REGISTER_ONLY_INSTRUCTIONS)
+def test_nothing_to_replace(code: bytes, expected: str):
     """There's no pointer or address value in these instructions,
     so your operand string should not be manipulated."""
     p = ParseAsm()
-    _, op_str = p.sanitize(inst)
-    assert op_str == inst[3]
+    op_str = sanitize(p, code)
+    assert op_str == expected
 
 
 # There is one pointer in these instructions and we always replace it.
 POINTER_INSTRUCTIONS = (
     # One operand
-    (0x1000, 6, "inc", "byte ptr [0x1234]"),
-    (0x1000, 6, "inc", "word ptr [0x1234]"),
-    (0x1000, 6, "inc", "dword ptr [0x1234]"),
-    (0x1000, 6, "inc", "qword ptr [0x1234]"),
+    pytest.param(b"\xfe\x05\x34\x12\x00\x00", id="inc byte ptr [0x1234]"),
+    pytest.param(b"\x66\xff\x05\x34\x12\x00\x00", id="inc word ptr [0x1234]"),
+    pytest.param(b"\xff\x05\x34\x12\x00\x00", id="inc dword ptr [0x1234]"),
+    pytest.param(b"\xdd\x05\x34\x12\x00\x00", id="fld qword ptr [0x1234]"),
     # Two operands
-    (0x1000, 5, "mov", "eax, dword ptr [0x1234]"),
-    (0x1000, 5, "mov", "dword ptr [0x1234], eax"),
+    pytest.param(b"\xa1\x34\x12\x00\x00", id="mov eax, dword ptr [0x1234]"),
+    pytest.param(b"\xa3\x34\x12\x00\x00", id="mov dword ptr [0x1234], eax"),
 )
 
 
-@pytest.mark.parametrize("inst", POINTER_INSTRUCTIONS)
-def test_pointer_instructions(inst: DisasmLiteTuple):
+@pytest.mark.parametrize("code", POINTER_INSTRUCTIONS)
+def test_pointer_instructions(code: bytes):
     """Can identify the pointer and insert a placeholder, regardless of the size
     of the pointed-at-item or the operand position."""
     addr_test = Mock(spec=AddrTestProtocol, return_value=False)
     p = ParseAsm(addr_test=addr_test)
-    _, op_str = p.sanitize(inst)
+    op_str = sanitize(p, code)
 
     # We always replace pointers. No need to verify the address.
     addr_test.assert_not_called()
@@ -58,22 +68,22 @@ def test_pointer_instructions(inst: DisasmLiteTuple):
     assert "[<OFFSET1>]" in op_str
 
 
-@pytest.mark.parametrize("inst", POINTER_INSTRUCTIONS)
-def test_pointer_instructions_deterministic(inst: DisasmLiteTuple):
+@pytest.mark.parametrize("code", POINTER_INSTRUCTIONS)
+def test_pointer_instructions_deterministic(code: bytes):
     """Calling sanitize() twice on the same instruction should give the same result.
     i.e. we use the same placeholder for the same address."""
     p = ParseAsm()
-    _, op_str1 = p.sanitize(inst)
-    _, op_str2 = p.sanitize(inst)
+    op_str1 = sanitize(p, code)
+    op_str2 = sanitize(p, code)
     assert op_str1 == op_str2
 
 
-@pytest.mark.parametrize("inst", POINTER_INSTRUCTIONS)
-def test_pointer_instructions_with_name(inst: DisasmLiteTuple):
+@pytest.mark.parametrize("code", POINTER_INSTRUCTIONS)
+def test_pointer_instructions_with_name(code: bytes):
     """Same as above, but using name lookup and substitution."""
     name_lookup = Mock(spec=NameReplacementProtocol, return_value="Hello")
     p = ParseAsm(name_lookup=name_lookup)
-    _, op_str = p.sanitize(inst)
+    op_str = sanitize(p, code)
 
     # Using sample instructions where exact match is not required
     name_lookup.assert_called_with(0x1234, exact=False, indirect=False)
@@ -83,49 +93,54 @@ def test_pointer_instructions_with_name(inst: DisasmLiteTuple):
 
 DISPLACE_INSTRUCTIONS = (
     # One operand
-    (0x1000, 6, "inc", "byte ptr [eax + 0x1234]"),
+    pytest.param(b"\xfe\x80\x34\x12\x00\x00", id="inc byte ptr [eax + 0x1234]"),
     # Two operands
-    (0x1000, 6, "mov", "eax, dword ptr [ecx + 0x1234]"),
-    (0x1000, 6, "mov", "dword ptr [ecx + 0x1234], eax"),
-    (0x1000, 7, "mov", "dword ptr [eax*4 + 0x1234], esi"),
-    (0x1000, 7, "mov", "esi, dword ptr [eax*4 + 0x1234]"),
+    pytest.param(b"\x8b\x81\x34\x12\x00\x00", id="mov eax, dword ptr [ecx + 0x1234]"),
+    pytest.param(b"\x89\x81\x34\x12\x00\x00", id="mov dword ptr [ecx + 0x1234], eax"),
+    pytest.param(
+        b"\x89\x34\x85\x34\x12\x00\x00", id="mov dword ptr [eax*4 + 0x1234], esi"
+    ),
+    pytest.param(
+        b"\x8b\x34\x85\x34\x12\x00\x00", id="mov esi, dword ptr [eax*4 + 0x1234]"
+    ),
     # Jump table
-    (0x1000, 7, "jmp", "dword ptr [eax*4 + 0x1234]"),
+    pytest.param(b"\xff\x24\x85\x34\x12\x00\x00", id="jmp dword ptr [eax*4 + 0x1234]"),
     # Call through a table of function pointers
-    (0x1000, 7, "call", "dword ptr [edx*4 + 0x1234]"),
-    (0x1000, 6, "call", "dword ptr [ecx + 0x1234]"),
+    pytest.param(b"\xff\x14\x95\x34\x12\x00\x00", id="call dword ptr [edx*4 + 0x1234]"),
+    pytest.param(b"\xff\x91\x34\x12\x00\x00", id="call dword ptr [ecx + 0x1234]"),
 )
 
 
-@pytest.mark.parametrize("inst", DISPLACE_INSTRUCTIONS)
-def test_displacement_without_addr_verify(inst: DisasmLiteTuple):
+@pytest.mark.parametrize("code", DISPLACE_INSTRUCTIONS)
+def test_displacement_without_addr_verify(code: bytes):
     """Can identify displacement operand (i.e. register plus address)
     but we only replace the value if it passes the address test."""
     p = ParseAsm()
-    _, op_str = p.sanitize(inst)
+    op_str = sanitize(p, code)
     # No address test function provided, should not replace.
-    assert op_str == inst[3]
+    assert "0x1234]" in op_str
+    assert "<OFFSET1>]" not in op_str
 
 
-@pytest.mark.parametrize("inst", DISPLACE_INSTRUCTIONS)
-def test_displacement_with_addr_verify(inst: DisasmLiteTuple):
+@pytest.mark.parametrize("code", DISPLACE_INSTRUCTIONS)
+def test_displacement_with_addr_verify(code: bytes):
     """Same test as above, but with the address test function provided."""
     addr_test = Mock(spec=AddrTestProtocol, return_value=True)
     p = ParseAsm(addr_test=addr_test)
-    _, op_str = p.sanitize(inst)
+    op_str = sanitize(p, code)
 
     addr_test.assert_called_with(0x1234, OperandType.DISPLACEMENT)
     assert "0x1234]" not in op_str
     assert "<OFFSET1>]" in op_str
 
 
-@pytest.mark.parametrize("inst", DISPLACE_INSTRUCTIONS)
-def test_displacement_with_name(inst: DisasmLiteTuple):
+@pytest.mark.parametrize("code", DISPLACE_INSTRUCTIONS)
+def test_displacement_with_name(code: bytes):
     """Same as above, but using name lookup and substitution."""
     addr_test = Mock(spec=AddrTestProtocol, return_value=True)
     name_lookup = Mock(spec=NameReplacementProtocol, return_value="Hello")
     p = ParseAsm(addr_test=addr_test, name_lookup=name_lookup)
-    _, op_str = p.sanitize(inst)
+    op_str = sanitize(p, code)
 
     name_lookup.assert_called_with(0x1234, exact=False, indirect=False)
     assert "0x1234]" not in op_str
@@ -134,28 +149,29 @@ def test_displacement_with_name(inst: DisasmLiteTuple):
 
 IMMEDIATE_VALUE_INSTRUCTIONS = (
     # One operand
-    (0x1000, 5, "push", "0x1234"),
+    pytest.param(b"\x68\x34\x12\x00\x00", id="push 0x1234"),
     # Two operands
-    (0x1000, 5, "mov", "eax, 0x1234"),
+    pytest.param(b"\xb8\x34\x12\x00\x00", id="mov eax, 0x1234"),
 )
 
 
-@pytest.mark.parametrize("inst", IMMEDIATE_VALUE_INSTRUCTIONS)
-def test_immediate_without_addr_verify(inst: DisasmLiteTuple):
+@pytest.mark.parametrize("code", IMMEDIATE_VALUE_INSTRUCTIONS)
+def test_immediate_without_addr_verify(code: bytes):
     """If an operand is just a number, we will substitute the name
     or placeholder if it passes the address test."""
     p = ParseAsm()
-    _, op_str = p.sanitize(inst)
+    op_str = sanitize(p, code)
     # No address test function provided, should not replace.
-    assert op_str == inst[3]
+    assert "0x1234" in op_str
+    assert "<OFFSET1>" not in op_str
 
 
-@pytest.mark.parametrize("inst", IMMEDIATE_VALUE_INSTRUCTIONS)
-def test_immediate_with_addr_verify(inst: DisasmLiteTuple):
+@pytest.mark.parametrize("code", IMMEDIATE_VALUE_INSTRUCTIONS)
+def test_immediate_with_addr_verify(code: bytes):
     """Same test as above, but with the address test function provided."""
     addr_test = Mock(spec=AddrTestProtocol, return_value=True)
     p = ParseAsm(addr_test=addr_test)
-    _, op_str = p.sanitize(inst)
+    op_str = sanitize(p, code)
 
     addr_test.assert_called_with(0x1234, OperandType.IMMEDIATE)
     assert "0x1234" not in op_str
@@ -167,9 +183,10 @@ def test_pointer_and_immediate_is_not_addr():
     In this case, we assume 0x5555 is not an address"""
     addr_test = Mock(spec=AddrTestProtocol, return_value=False)
     p = ParseAsm(addr_test=addr_test)
-    inst = (0x1000, 10, "mov", "dword ptr [0x1234], 0x5555")
+    # mov dword ptr [0x1234], 0x5555
+    code = b"\xc7\x05\x34\x12\x00\x00\x55\x55\x00\x00"
 
-    _, op_str = p.sanitize(inst)
+    op_str = sanitize(p, code)
 
     # We only verify the immediate address
     addr_test.assert_called_once()
@@ -183,41 +200,42 @@ def test_pointer_and_immediate_is_addr():
     """Same test as above, assumes 0x5555 is a valid address."""
     addr_test = Mock(spec=AddrTestProtocol, return_value=True)
     p = ParseAsm(addr_test=addr_test)
-    inst = (0x1000, 10, "mov", "dword ptr [0x1234], 0x5555")
+    # mov dword ptr [0x1234], 0x5555
+    code = b"\xc7\x05\x34\x12\x00\x00\x55\x55\x00\x00"
 
-    _, op_str = p.sanitize(inst)
+    op_str = sanitize(p, code)
     assert op_str == "dword ptr [<OFFSET1>], <OFFSET2>"
 
 
 JUMP_SAMPLES = (
-    ((0x1000, 5, "jmp", "0x10ac"), "0xa7"),
-    ((0x1000, 5, "jmp", "0x805"), "-0x800"),
-    ((0x1000, 2, "je", "0x1006"), "0x4"),
-    ((0x1000, 2, "je", "0x1000"), "-0x2"),
-    ((0x1000, 5, "loop", "0x10ac"), "0xa7"),
-    ((0x1000, 2, "loope", "0x1006"), "0x4"),
-    ((0x1000, 2, "loopne", "0x1000"), "-0x2"),
+    pytest.param(b"\xe9\xa7\x00\x00\x00", "0xa7", id="jmp 0x10ac"),
+    pytest.param(b"\xe9\x00\xf8\xff\xff", "-0x800", id="jmp 0x805"),
+    pytest.param(b"\x74\x04", "0x4", id="je 0x1006"),
+    pytest.param(b"\x74\xfe", "-0x2", id="je 0x1000"),
+    pytest.param(b"\xe2\x7f", "0x7f", id="loop 0x1081"),
+    pytest.param(b"\xe1\x04", "0x4", id="loope 0x1006"),
+    pytest.param(b"\xe0\xfe", "-0x2", id="loopne 0x1000"),
 )
 
 
-@pytest.mark.parametrize("inst, expected", JUMP_SAMPLES)
-def test_jump_displacement(inst: DisasmLiteTuple, expected: str):
+@pytest.mark.parametrize("code, expected", JUMP_SAMPLES)
+def test_jump_displacement(code: bytes, expected: str):
     """Jump instructions use a displacement value as their operand.
     Meaning: the jump destination is the jump instruction's address
     plus the instruction size plus the operand value.
     capstone calculates the absolute address, but it is more helpful to the
     reader to see the raw displacement so you know whether the jump is up or down."""
     p = ParseAsm()
-    _, op_str = p.sanitize(inst)
+    op_str = sanitize(p, code)
     assert op_str == expected
 
 
 SMALL_INSTRUCTIONS = (
-    b"\xfb",  # sti
-    b"\x53",  # push ebx
-    b"\xc3",  # ret
-    b"\xc2\x04\x00",  # ret 0x4
-    b"\x66\x3d\x00\x01",  # cmp ax, 0x100
+    pytest.param(b"\xfb", id="sti"),
+    pytest.param(b"\x53", id="push ebx"),
+    pytest.param(b"\xc3", id="ret"),
+    pytest.param(b"\xc2\x04\x00", id="ret 0x4"),
+    pytest.param(b"\x66\x3d\x00\x01", id="cmp ax, 0x100"),
 )
 
 
@@ -254,7 +272,7 @@ def test_no_placeholder_for_jumps():
     placeholder OR bump the placeholder number."""
     # codespell:ignore-end
     p = ParseAsm()
-    _, op_str = p.sanitize((0x1000, 5, "jmp", "0x2000"))
+    op_str = sanitize(p, b"\xe9\xfb\x0f\x00\x00")  # jmp 0x2000
 
     # We don't have the name, so don't use a placeholder.
     assert op_str != "<OFFSET1>"
@@ -265,10 +283,10 @@ def test_jmp_ignore_placeholder():
     p = ParseAsm()
 
     # Establish placeholder for 0x2000
-    p.sanitize((0x1000, 5, "call", "0x2000"))
+    sanitize(p, b"\xe8\xfb\x0f\x00\x00")  # call 0x2000
     assert 0x2000 in p.replacements
 
-    _, op_str = p.sanitize((0x1000, 5, "jmp", "0x2000"))
+    op_str = sanitize(p, b"\xe9\xfb\x0f\x00\x00")  # jmp 0x2000
 
     # Do not use the existing placeholder
     assert op_str != "<OFFSET1>"
@@ -280,7 +298,7 @@ def test_jmp_with_name_lookup():
     name_lookup = Mock(spec=NameReplacementProtocol, return_value="Hello")
     p = ParseAsm(name_lookup=name_lookup)
 
-    _, op_str = p.sanitize((0x1000, 5, "jmp", "0x2000"))
+    op_str = sanitize(p, b"\xe9\xfb\x0f\x00\x00")  # jmp 0x2000
 
     name_lookup.assert_called_with(0x2000, exact=True, indirect=False)
     assert op_str == "Hello"
@@ -293,12 +311,12 @@ def test_cmp_without_name_lookup():
     because it suggests that some variables are out of order."""
     addr_test = Mock(spec=AddrTestProtocol, return_value=False)
     p = ParseAsm(addr_test=addr_test)
-    inst = (0x1000, 5, "cmp", "eax, 0x2000")
+    code = b"\x3d\x00\x20\x00\x00"  # cmp eax, 0x2000
 
-    _, op_str = p.sanitize(inst)
+    op_str = sanitize(p, code)
 
     addr_test.assert_not_called()
-    assert op_str == inst[3]
+    assert op_str == "eax, 0x2000"
 
 
 def test_cmp_ignore_placeholder():
@@ -307,24 +325,24 @@ def test_cmp_ignore_placeholder():
     p = ParseAsm()
 
     # Establish placeholder for 0x2000
-    p.sanitize((0x1000, 5, "call", "0x2000"))
+    sanitize(p, b"\xe8\xfb\x0f\x00\x00")  # call 0x2000
     assert 0x2000 in p.replacements
 
-    inst = (0x1000, 5, "cmp", "eax, 0x2000")
+    code = b"\x3d\x00\x20\x00\x00"  # cmp eax, 0x2000
 
-    _, op_str = p.sanitize(inst)
+    op_str = sanitize(p, code)
 
     # Do not use the existing placeholder
-    assert op_str == inst[3]
+    assert op_str == "eax, 0x2000"
 
 
 def test_cmp_with_name_lookup():
     """We will replace the value in a CMP instruction if we have a name for the address."""
     name_lookup = Mock(spec=NameReplacementProtocol, return_value="Hello")
     p = ParseAsm(name_lookup=name_lookup)
-    inst = (0x1000, 5, "cmp", "eax, 0x2000")
+    code = b"\x3d\x00\x20\x00\x00"  # cmp eax, 0x2000
 
-    _, op_str = p.sanitize(inst)
+    op_str = sanitize(p, code)
 
     name_lookup.assert_called_with(0x2000, exact=False, indirect=False)
     assert op_str == "eax, Hello"
@@ -334,9 +352,9 @@ def test_call_without_name_lookup():
     """CALL 0x____ instructions always use a placeholder."""
     addr_test = Mock(spec=AddrTestProtocol, return_value=False)
     p = ParseAsm(addr_test=addr_test)
-    inst = (0x1000, 5, "call", "0x1234")
+    code = b"\xe8\x2f\x02\x00\x00"  # call 0x1234
 
-    _, op_str = p.sanitize(inst)
+    op_str = sanitize(p, code)
 
     # Always replaced. Do not verify address.
     addr_test.assert_not_called()
@@ -347,9 +365,9 @@ def test_call_with_name_lookup():
     """CALL instructions require exact addr match"""
     name_lookup = Mock(spec=NameReplacementProtocol, return_value="Hello")
     p = ParseAsm(name_lookup=name_lookup)
-    inst = (0x1000, 5, "call", "0x1234")
+    code = b"\xe8\x2f\x02\x00\x00"  # call 0x1234
 
-    _, op_str = p.sanitize(inst)
+    op_str = sanitize(p, code)
 
     name_lookup.assert_called_with(0x1234, exact=True, indirect=False)
     assert op_str == "Hello"
@@ -366,10 +384,10 @@ def test_replacement_numbering():
 
     p = ParseAsm(name_lookup=substitute_1234_mock)
 
-    _, op_str = p.sanitize((0x1000, 6, "inc", "dword ptr [0x1234]"))
+    op_str = sanitize(p, b"\xff\x05\x34\x12\x00\x00")  # inc dword ptr [0x1234]
     assert op_str == "dword ptr [Hello]"
 
-    _, op_str = p.sanitize((0x1000, 6, "inc", "dword ptr [0x5555]"))
+    op_str = sanitize(p, b"\xff\x05\x55\x55\x00\x00")  # inc dword ptr [0x5555]
     assert op_str == "dword ptr [<OFFSET2>]"
 
 
@@ -380,9 +398,9 @@ def test_absolute_indirect():
     that it was called with the indirect parameter set."""
     name_lookup = Mock(spec=NameReplacementProtocol, return_value=None)
     p = ParseAsm(name_lookup=name_lookup)
-    inst = (0x1000, 5, "call", "dword ptr [0x1234]")
+    code = b"\xff\x15\x34\x12\x00\x00"  # call dword ptr [0x1234]
 
-    _, op_str = p.sanitize(inst)
+    op_str = sanitize(p, code)
 
     name_lookup.assert_called_with(0x1234, exact=True, indirect=True)
     assert op_str == "dword ptr [<OFFSET1>]"
@@ -398,32 +416,32 @@ def test_direct_and_indirect_different_names():
 
     lookup_mock = Mock(side_effect=lookup)
 
-    indirect_inst = (0x1000, 5, "call", "dword ptr [0x1234]")
-    direct_inst = (0x1000, 5, "mov", "eax, dword ptr [0x1234]")
+    indirect_inst = b"\xff\x15\x34\x12\x00\x00"  # call dword ptr [0x1234]
+    direct_inst = b"\xa1\x34\x12\x00\x00"  # mov eax, dword ptr [0x1234]
 
     # Indirect first
     p = ParseAsm(name_lookup=lookup_mock)
-    _, op_str = p.sanitize(indirect_inst)
+    op_str = sanitize(p, indirect_inst)
     assert op_str == "dword ptr [Indirect]"
 
-    _, op_str = p.sanitize(direct_inst)
+    op_str = sanitize(p, direct_inst)
     assert op_str == "eax, dword ptr [Direct]"
 
     # Direct first
     p = ParseAsm(name_lookup=lookup_mock)
-    _, op_str = p.sanitize(direct_inst)
+    op_str = sanitize(p, direct_inst)
     assert op_str == "eax, dword ptr [Direct]"
 
-    _, op_str = p.sanitize(indirect_inst)
+    op_str = sanitize(p, indirect_inst)
     assert op_str == "dword ptr [Indirect]"
 
     # Now verify that we use cached values for each
     name_lookup = Mock(spec=NameReplacementProtocol, return_value=None)
     p.name_lookup = name_lookup
-    _, op_str = p.sanitize(indirect_inst)
+    op_str = sanitize(p, indirect_inst)
     assert op_str == "dword ptr [Indirect]"
 
-    _, op_str = p.sanitize(direct_inst)
+    op_str = sanitize(p, direct_inst)
     assert op_str == "eax, dword ptr [Direct]"
 
     name_lookup.assert_not_called()
@@ -431,14 +449,14 @@ def test_direct_and_indirect_different_names():
 
 def test_direct_and_indirect_placeholders():
     """If no addresses are known, placeholders for direct and indirect lookup must be distinct"""
-    indirect_inst = (0x1000, 5, "call", "dword ptr [0x1234]")
-    direct_inst = (0x1000, 5, "mov", "eax, dword ptr [0x1234]")
+    indirect_inst = b"\xff\x15\x34\x12\x00\x00"  # call dword ptr [0x1234]
+    direct_inst = b"\xa1\x34\x12\x00\x00"  # mov eax, dword ptr [0x1234]
 
     name_lookup = Mock(spec=NameReplacementProtocol, return_value=None)
     p = ParseAsm(name_lookup=name_lookup)
 
-    _, indirect_op_str = p.sanitize(indirect_inst)
-    _, direct_op_str = p.sanitize(direct_inst)
+    indirect_op_str = sanitize(p, indirect_inst)
+    direct_op_str = sanitize(p, direct_inst)
 
     # Must use two different placeholders
     assert indirect_op_str != direct_op_str
@@ -452,11 +470,16 @@ def test_consistent_numbering():
     The number should be consistent regardless of whether we replace
     a value in these two kinds of instructions."""
     code = (
-        b"\xe8\xfb\x0f\x00\x00"  #####  call  0x1000
-        b"\xe9\xf6\x7f\x00\x00"  #####  jmp   0x8000
-        b"\xa1\x34\x12\x00\x00"  #####  mov   eax, dword ptr [0x1234]
-        b"\x3d\x55\x55\x00\x00"  #####  cmp   eax, 0x5555
-        b"\xff\x05\x00\x20\x00\x00"  #  inc   dword ptr [0x2000]
+        # call 0x1000
+        b"\xe8\xfb\x0f\x00\x00"
+        # jmp 0x8000
+        b"\xe9\xf6\x7f\x00\x00"
+        # mov eax, dword ptr [0x1234]
+        b"\xa1\x34\x12\x00\x00"
+        # cmp eax, 0x5555
+        b"\x3d\x55\x55\x00\x00"
+        # inc dword ptr [0x2000]
+        b"\xff\x05\x00\x20\x00\x00"
     )
 
     # Run without name lookup
