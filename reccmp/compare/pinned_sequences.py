@@ -46,7 +46,7 @@ class SequenceMatcherWithPins:
             b_block = b[b_start:b_end]
             num_lines_in_block = len(a_block) + len(b_block)
 
-            diff = SequenceMatcher(None, a_block, b_block, autojunk=False)
+            diff = SequenceMatcher(a_block, b_block)
 
             # Offset the opcodes so they apply to `a` and `b` instead of `a_block` and `b_block`
             all_opcodes += [
