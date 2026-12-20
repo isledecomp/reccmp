@@ -52,3 +52,14 @@ jobs:
       shell: bash
       run: |
         pytest --binfiles=binfiles --require-binfiles
+
+  rust:
+    name: 'Rust'
+    runs-on: windows-latest
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Run Rust unit tests
+      shell: bash
+      run: cargo test --locked
