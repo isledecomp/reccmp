@@ -47,6 +47,22 @@ jobs:
           -S "./tests/cvdump_sample/*.txt","package-lock.json" \
           ./reccmp ./tests ./webui
 
+  rust-format:
+    name: 'Rust Format'
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Run rustfmt
+      shell: bash
+      run: cargo fmt --check
+
+    - name: Run clippy
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: cargo clippy --locked -- -D warnings
+
   js-format:
     name: 'Javascript Format'
     runs-on: ubuntu-latest

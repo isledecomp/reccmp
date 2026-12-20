@@ -1,0 +1,48 @@
+name: Build
+
+on:
+  workflow_call:
+
+jobs:
+  build:
+    name: ${{ matrix.platform.name }}
+    runs-on: ${{ matrix.platform.os }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - { name: 'Linux-x64',   os: 'ubuntu-latest',  target: 'x86_64' }
+          - { name: 'Linux-ARM64', os: 'ubuntu-latest',  target: 'aarch64' }
+          - { name: 'Windows-x64', os: 'windows-latest', target: 'x64' }
+          - { name: 'macOS-ARM64', os: 'macos-latest',   target: 'aarch64' }
+          - { name: 'macOS-x64',   os: 'macos-latest',   target: 'x86_64' }
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.15'
+
+      - run: python .github/scripts/stamp_version.py
+
+      - uses: PyO3/maturin-action@v1
+        with:
+          command: build
+          target: ${{ matrix.platform.target }}
+          manylinux: auto
+          args: --release --locked --out dist
+
+      - name: Build sdist
+        if: matrix.platform.name == 'Linux-x64'
+        uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          args: --out dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-${{ matrix.platform.name }}
+          path: ./dist
+          if-no-files-found: error

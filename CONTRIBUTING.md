@@ -2,8 +2,11 @@
 
 Your contributions are very much appreciated! If you want to work on this tool, we recommend you do the following:
 
-1. Set up a virtual environment in this directory.
-2. Install this project within itself in editable mode, with the dev requirements: `pip install -e ".[tests]"`
+1. Install the Rust toolchain from <https://rustup.rs>.
+2. Set up a virtual environment in this directory.
+3. Install this project within itself in editable mode, with the dev requirements: `pip install -e ".[tests]"`
+
+Run the `pip install` command again after changing any Rust code.
 
 If you also have a decompilation project, we recommend the following:
 
@@ -38,3 +41,9 @@ In order to keep the Python code clean and consistent, we use `pylint` and `blac
 * Run `pylint`: `pylint reccmp`
 * Check formatting without making changes: `black --check reccmp`
 * Apply formatting: `black reccmp`
+
+For the Rust code, we use `clippy` and `rustfmt`:
+
+* Run `clippy`: `cargo clippy -- -D warnings`
+* Check formatting without making changes: `cargo fmt --check`
+* Apply formatting: `cargo fmt`

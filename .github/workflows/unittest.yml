@@ -1,6 +1,7 @@
 name: Test
 
-on: [push, pull_request]
+on:
+  workflow_call:
 
 jobs:
   fetch-deps:
@@ -36,12 +37,18 @@ jobs:
         path: binfiles
         key: binfiles
 
+    - name: Download reccmp build
+      uses: actions/download-artifact@v8
+      with:
+        name: dist-${{ runner.os }}-x64
+        path: dist
+
     - name: Install python libraries
       shell: bash
       run: |
-        pip install -e ".[tests]"
+        pip install "$(ls dist/*.whl)[tests]"
 
     - name: Run unit tests
       shell: bash
       run: |
-        pytest . --binfiles=binfiles --require-binfiles
+        pytest --binfiles=binfiles --require-binfiles
