@@ -1,41 +1,27 @@
 use std::ops::Range;
 
-use pyo3::intern;
-use pyo3::prelude::*;
-use pyo3::types::PyString;
 use rustc_hash::FxHashMap;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-struct Block {
+pub struct Block {
     a: usize,
     b: usize,
     len: usize,
 }
 
-#[derive(Clone, Copy)]
-enum Tag {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Tag {
     Equal,
     Replace,
     Delete,
     Insert,
 }
 
-impl Tag {
-    fn name<'py>(self, py: Python<'py>) -> Bound<'py, PyString> {
-        match self {
-            Tag::Equal => intern!(py, "equal"),
-            Tag::Replace => intern!(py, "replace"),
-            Tag::Delete => intern!(py, "delete"),
-            Tag::Insert => intern!(py, "insert"),
-        }
-        .clone()
-    }
-}
-
-struct Opcode {
-    tag: Tag,
-    a: Range<usize>,
-    b: Range<usize>,
+#[derive(Debug, PartialEq)]
+pub struct Opcode {
+    pub tag: Tag,
+    pub a: Range<usize>,
+    pub b: Range<usize>,
 }
 
 impl Opcode {
@@ -50,16 +36,7 @@ impl Opcode {
     }
 }
 
-/// Port of Python `difflib.SequenceMatcher` but only the parts we use:
-/// - Supports only `Sequence[str]`, versus any sequence of `collections.abc.Hashable`.
-/// - Drops the parameters `is_junk` and `autojunk`.
-#[pyclass(frozen, module = "reccmp._native")]
-pub struct SequenceMatcher {
-    opcodes: Vec<Opcode>,
-    ratio: f64,
-}
-
-struct Matcher {
+pub struct Matcher {
     /// The unique id of each token in `A`. If the token appears only in `A`, use the `usize::MAX` sentinel.
     a_ids: Vec<usize>,
     /// The unique id of each token in `B`.
@@ -71,7 +48,7 @@ struct Matcher {
 }
 
 impl Matcher {
-    fn new(a: &[&str], b: &[&str]) -> Self {
+    pub fn new(a: &[&str], b: &[&str]) -> Self {
         let mut ids: FxHashMap<&str, usize> =
             FxHashMap::with_capacity_and_hasher(b.len(), Default::default());
         let mut positions_in_b: Vec<Vec<usize>> = Vec::new();
@@ -166,7 +143,7 @@ impl Matcher {
         best
     }
 
-    fn get_matching_blocks(&mut self) -> Vec<Block> {
+    pub fn get_matching_blocks(&mut self) -> Vec<Block> {
         let mut stack = vec![(0..self.a_ids.len(), 0..self.b_ids.len())];
         let mut blocks = Vec::new();
         while let Some((a_range, b_range)) = stack.pop() {
@@ -203,7 +180,7 @@ fn within<'a>(js: &'a [usize], range: &Range<usize>) -> &'a [usize] {
     &js[start..end]
 }
 
-fn get_opcodes(blocks: &[Block], len_a: usize, len_b: usize) -> Vec<Opcode> {
+pub fn get_opcodes(blocks: &[Block], len_a: usize, len_b: usize) -> Vec<Opcode> {
     let mut opcodes = Vec::with_capacity(2 * blocks.len() + 1);
     let (mut i, mut j) = (0, 0);
     for m in blocks {
@@ -219,44 +196,98 @@ fn get_opcodes(blocks: &[Block], len_a: usize, len_b: usize) -> Vec<Opcode> {
     opcodes
 }
 
-#[pymethods]
-impl SequenceMatcher {
-    #[new]
-    fn new(a: Vec<Bound<PyString>>, b: Vec<Bound<PyString>>) -> PyResult<Self> {
-        let a_text = a
-            .iter()
-            .map(|s| s.to_str())
-            .collect::<PyResult<Vec<&str>>>()?;
-        let b_text = b
-            .iter()
-            .map(|s| s.to_str())
-            .collect::<PyResult<Vec<&str>>>()?;
-        let blocks = Matcher::new(&a_text, &b_text).get_matching_blocks();
+pub fn get_ratio(blocks: &[Block], len_a: usize, len_b: usize) -> f64 {
+    let total = len_a + len_b;
+    if total == 0 {
+        return 1.0;
+    }
+    let matches: usize = blocks.iter().map(|m| m.len).sum();
+    2.0 * matches as f64 / total as f64
+}
 
-        let total = a.len() + b.len();
-        let matches: usize = blocks.iter().map(|m| m.len).sum();
-        let ratio = if total == 0 {
-            1.0
-        } else {
-            2.0 * matches as f64 / total as f64
-        };
-        Ok(Self {
-            opcodes: get_opcodes(&blocks, a.len(), b.len()),
-            ratio,
-        })
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn diff(a: &[&str], b: &[&str]) -> (Vec<Opcode>, f64) {
+        let blocks = Matcher::new(a, b).get_matching_blocks();
+        (
+            get_opcodes(&blocks, a.len(), b.len()),
+            get_ratio(&blocks, a.len(), b.len()),
+        )
     }
 
-    fn get_opcodes<'py>(
-        &self,
-        py: Python<'py>,
-    ) -> Vec<(Bound<'py, PyString>, usize, usize, usize, usize)> {
-        self.opcodes
-            .iter()
-            .map(|op| (op.tag.name(py), op.a.start, op.a.end, op.b.start, op.b.end))
-            .collect()
+    fn opcode(tag: Tag, a: Range<usize>, b: Range<usize>) -> Opcode {
+        Opcode { tag, a, b }
     }
 
-    fn ratio(&self) -> f64 {
-        self.ratio
+    #[test]
+    fn one_insert_at_start() {
+        let a = vec!["b"; 100];
+        let b = [vec!["a"], vec!["b"; 100]].concat();
+        let (opcodes, ratio) = diff(&a, &b);
+        assert_eq!(
+            opcodes,
+            [
+                opcode(Tag::Insert, 0..0, 0..1),
+                opcode(Tag::Equal, 0..100, 1..101),
+            ]
+        );
+        assert_eq!(ratio, 200.0 / 201.0);
+    }
+
+    #[test]
+    fn one_insert_in_middle() {
+        let a = vec!["b"; 100];
+        let b = [vec!["b"; 50], vec!["a"], vec!["b"; 50]].concat();
+        let (opcodes, ratio) = diff(&a, &b);
+        assert_eq!(
+            opcodes,
+            [
+                opcode(Tag::Equal, 0..50, 0..50),
+                opcode(Tag::Insert, 50..50, 50..51),
+                opcode(Tag::Equal, 50..100, 51..101),
+            ]
+        );
+        assert_eq!(ratio, 200.0 / 201.0);
+    }
+
+    #[test]
+    fn one_delete() {
+        let a = [vec!["a"; 40], vec!["c"], vec!["b"; 40]].concat();
+        let b = [vec!["a"; 40], vec!["b"; 40]].concat();
+        let (opcodes, ratio) = diff(&a, &b);
+        assert_eq!(
+            opcodes,
+            [
+                opcode(Tag::Equal, 0..40, 0..40),
+                opcode(Tag::Delete, 40..41, 40..40),
+                opcode(Tag::Equal, 41..81, 40..80),
+            ]
+        );
+        assert_eq!(ratio, 160.0 / 161.0);
+    }
+
+    #[test]
+    fn find_longest_match_subranges() {
+        let a = ["f", "o", "o", " ", "b", "a", "r"];
+        let b = ["f", "o", "o", " ", "b", "a", "z", " ", "b", "a", "r"];
+        let mut matcher = Matcher::new(&a, &b);
+
+        let m = matcher.find_longest_match(0..7, 0..11);
+        assert_eq!((m.a, m.b, m.len), (0, 0, 6));
+
+        let m = matcher.find_longest_match(2..7, 4..11);
+        assert_eq!((m.a, m.b, m.len), (3, 7, 4));
+
+        let m = matcher.find_longest_match(0..7, 1..5);
+        assert_eq!((m.a, m.b, m.len), (1, 1, 4));
+    }
+
+    #[test]
+    fn ratio_for_null_seqn() {
+        let (opcodes, ratio) = diff(&[], &[]);
+        assert_eq!(opcodes, []);
+        assert_eq!(ratio, 1.0);
     }
 }
