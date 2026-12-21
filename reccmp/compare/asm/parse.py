@@ -247,17 +247,20 @@ class ParseAsm:
                     addrs.append(inst_address)
                     lines.append(" ".join(result))
             elif section.type == SectionType.ADDR_TAB:
+                pointer_mnemonic = "dd" if self.is_32bit else "dw"
                 for ofs, target in section.contents:
                     # Jumps in jump tables are absolute, which can lead to false positives
                     # when the function does not have the same address in orig and recomp.
                     # Therefore, we compute where the jump will go relative to the start of the function.
                     target_relative_to_function_start = target - start_addr
                     addrs.append(ofs)
-                    lines.append(f"start + 0x{(target_relative_to_function_start):x}")
+                    lines.append(
+                        f"{pointer_mnemonic} start + 0x{(target_relative_to_function_start):x}"
+                    )
 
             elif section.type == SectionType.DATA_TAB:
                 for ofs, b in section.contents:
                     addrs.append(ofs)
-                    lines.append(hex(b))
+                    lines.append(f"db {hex(b)}")
 
         return addrs, lines

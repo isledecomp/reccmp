@@ -406,10 +406,10 @@ def _is_relocatable(instr: str) -> bool:
     Excludes certain instructions whose relocation will always change the logic
     to be considered for an effective match.
     """
-    if instr.startswith("start +"):
+    if instr.startswith(("dd ", "dw ")):
         # Do not relocate jump table entries (this most likely influences the behaviour)
         return False
-    if instr.startswith("0x"):
+    if instr.startswith("db "):
         # Do not relocate data table entries (this most likely influences the behaviour)
         return False
     if instr.startswith("call"):

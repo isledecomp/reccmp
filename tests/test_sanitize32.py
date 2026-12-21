@@ -580,8 +580,8 @@ def test_16bit_jump_table():
     assert asm[0] == (start, "jmp word ptr cs:[bx + 0x1010]")
     # Sanitized offsets are relative to the function start.
     assert asm[-2:] == [
-        (start + 0x10, "start + 0x20"),
-        (start + 0x12, "start + 0x30"),
+        (start + 0x10, "dw start + 0x20"),
+        (start + 0x12, "dw start + 0x30"),
     ]
 
 
@@ -604,6 +604,6 @@ def test_32bit_jump_table():
     assert asm[0] == (start, "jmp dword ptr [eax*4 + 0x10000010]")
     # Sanitized offsets are relative to the function start.
     assert asm[-2:] == [
-        (start + 0x10, "start + 0x20"),
-        (start + 0x14, "start + 0x30"),
+        (start + 0x10, "dd start + 0x20"),
+        (start + 0x14, "dd start + 0x30"),
     ]
