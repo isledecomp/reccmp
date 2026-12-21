@@ -232,15 +232,14 @@ class FunctionComparator:
             (hex(addr) if addr is not None else "", instr) for addr, instr in orig
         ]
 
+        pinned_recomp_indices = {recomp_index for _, recomp_index in line_pins}
         recomp_for_printing = [
             (
                 hex(addr) if addr is not None else "",
                 self._print_recomp_instruction(
                     instruction,
                     source_ref=self._source_ref_of_recomp_addr(addr),
-                    is_pinned=any(
-                        recomp_index == line_index for _, recomp_index in line_pins
-                    ),
+                    is_pinned=line_index in pinned_recomp_indices,
                 ),
             )
             for line_index, (addr, instruction) in enumerate(recomp)
