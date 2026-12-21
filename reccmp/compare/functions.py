@@ -208,8 +208,8 @@ class FunctionComparator:
         line_pins: list[tuple[int, int]],
     ) -> EntityCompareResult:
         # Detach addresses from asm lines for the text diff.
-        orig_asm = [x[1] for x in orig]
-        recomp_asm = [x[1] for x in recomp]
+        orig_addrs, orig_asm = orig
+        recomp_addrs, recomp_asm = recomp
 
         split_points = []
         for i, j in line_pins:
@@ -229,20 +229,22 @@ class FunctionComparator:
 
         # Convert the addresses to hex string for the diff output
         orig_for_printing = [
-            (hex(addr) if addr is not None else "", instr) for addr, instr in orig
+            (hex(addr), instr) for addr, instr in zip(orig_addrs, orig_asm)
         ]
 
         pinned_recomp_indices = {recomp_index for _, recomp_index in line_pins}
         recomp_for_printing = [
             (
-                hex(addr) if addr is not None else "",
+                hex(addr),
                 self._print_recomp_instruction(
                     instruction,
                     source_ref=self._source_ref_of_recomp_addr(addr),
                     is_pinned=line_index in pinned_recomp_indices,
                 ),
             )
-            for line_index, (addr, instruction) in enumerate(recomp)
+            for line_index, (addr, instruction) in enumerate(
+                zip(recomp_addrs, recomp_asm)
+            )
         ]
 
         return EntityCompareResult(
@@ -260,12 +262,12 @@ class FunctionComparator:
         Finds all `// LINE:` annotations within the given function
         and drops any whose order is not consistent between original and recomp.
         """
-        if len(recomp) == 0:
+        recomp_addrs, _ = recomp
+        if len(recomp_addrs) == 0:
             return []
 
-        recomp_start_addr = recomp[0][0]
-        recomp_end_addr = recomp[-1][0]
-        assert recomp_start_addr is not None and recomp_end_addr is not None
+        recomp_start_addr = recomp_addrs[0]
+        recomp_end_addr = recomp_addrs[-1]
         line_annotations = self.db.get_lines_in_recomp_range(
             recomp_start_addr, recomp_end_addr
         )
@@ -301,8 +303,8 @@ class FunctionComparator:
             orig_split_index = next(
                 (
                     i
-                    for i, entry in enumerate(orig)
-                    if entry[0] == line_annotation.orig_addr
+                    for i, addr in enumerate(orig[0])
+                    if addr == line_annotation.orig_addr
                 ),
                 None,
             )
@@ -317,8 +319,8 @@ class FunctionComparator:
             recomp_split_index = next(
                 (
                     i
-                    for i, entry in enumerate(recomp)
-                    if entry[0] == line_annotation.recomp_addr
+                    for i, addr in enumerate(recomp[0])
+                    if addr == line_annotation.recomp_addr
                 ),
                 None,
             )
