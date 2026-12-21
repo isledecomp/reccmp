@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "reccmp"
-version = "0.1.12.dev0+git"
+version = "0.1.13.dev0+git"
 description = "Collection of decompilation tools."
 license = "AGPL-3.0-or-later"
 license-files = ["COPYING", "reccmp/bin/LICENSE*.txt"]
