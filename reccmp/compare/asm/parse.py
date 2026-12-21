@@ -13,7 +13,7 @@ from .const import JUMP_MNEMONICS, SINGLE_OPERAND_INSTS
 from .instgen import DisasmLiteTuple, InstructGen, SectionType
 from .replacement import AddrTestProtocol, NameReplacementProtocol, OperandType
 
-AsmExcerpt = list[tuple[int | None, str]]
+AsmExcerpt = tuple[list[int], list[str]]
 
 ptr_replace_regex = re.compile(r"(?<=\[)(0x[0-9a-f]+)(?=\])")
 
@@ -216,7 +216,8 @@ class ParseAsm:
 
     def parse_asm(self, data: Buffer, start_addr: int) -> AsmExcerpt:
         self.reset()
-        asm: AsmExcerpt = []
+        addrs: list[int] = []
+        lines: list[str] = []
 
         ig = InstructGen(bytes(data), start_addr, self.is_32bit)
 
@@ -243,21 +244,23 @@ class ParseAsm:
                         result = (inst_mnemonic, inst_op_str)
 
                     # mnemonic + " " + op_str
-                    asm.append((inst_address, " ".join(result)))
+                    addrs.append(inst_address)
+                    lines.append(" ".join(result))
             elif section.type == SectionType.ADDR_TAB:
-                asm.append((None, "Jump table:"))
+                pointer_mnemonic = "dd" if self.is_32bit else "dw"
                 for ofs, target in section.contents:
                     # Jumps in jump tables are absolute, which can lead to false positives
                     # when the function does not have the same address in orig and recomp.
                     # Therefore, we compute where the jump will go relative to the start of the function.
                     target_relative_to_function_start = target - start_addr
-                    asm.append(
-                        (ofs, f"start + 0x{(target_relative_to_function_start):x}")
+                    addrs.append(ofs)
+                    lines.append(
+                        f"{pointer_mnemonic} start + 0x{(target_relative_to_function_start):x}"
                     )
 
             elif section.type == SectionType.DATA_TAB:
-                asm.append((None, "Data table:"))
                 for ofs, b in section.contents:
-                    asm.append((ofs, hex(b)))
+                    addrs.append(ofs)
+                    lines.append(f"db {hex(b)}")
 
-        return asm
+        return addrs, lines

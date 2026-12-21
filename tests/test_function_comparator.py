@@ -507,24 +507,22 @@ def test_jump_table_wrong_order(
     assert diffreport.is_effective_match is False
 
     assert diffreport.diff.codes == [
-        ("equal", 0, 2, 0, 2),
-        ("insert", 2, 2, 2, 3),
-        ("equal", 2, 3, 3, 4),
-        ("delete", 3, 4, 4, 4),
+        ("equal", 0, 1, 0, 1),
+        ("insert", 1, 1, 1, 2),
+        ("equal", 1, 2, 2, 3),
+        ("delete", 2, 3, 3, 3),
     ]
 
     assert diffreport.diff.orig_inst == [
         ("0x200", "jmp dword ptr [eax*4 + <OFFSET1>]"),
-        ("", "Jump table:"),
-        ("0x207", "start + 0x233"),
-        ("0x20b", "start + 0x243"),
+        ("0x207", "dd start + 0x233"),
+        ("0x20b", "dd start + 0x243"),
     ]
 
     assert diffreport.diff.recomp_inst == [
         ("0x400", "jmp dword ptr [eax*4 + <OFFSET1>]"),
-        ("", "Jump table:"),
-        ("0x407", "start + 0x243"),
-        ("0x40b", "start + 0x233"),
+        ("0x407", "dd start + 0x243"),
+        ("0x40b", "dd start + 0x233"),
     ]
 
 
@@ -561,42 +559,35 @@ def test_data_table_wrong_order(
     assert diffreport.is_effective_match is False
 
     assert diffreport.diff.codes == [
-        ("equal", 0, 6, 0, 6),
-        ("insert", 6, 6, 6, 8),
-        ("equal", 6, 7, 8, 9),
-        ("delete", 7, 9, 9, 9),
-        ("equal", 9, 11, 9, 11),
+        ("equal", 0, 4, 0, 4),
+        ("insert", 4, 4, 4, 6),
+        ("equal", 4, 5, 6, 7),
+        ("delete", 5, 7, 7, 7),
+        ("equal", 7, 9, 7, 9),
     ]
 
     assert diffreport.diff.orig_inst == [
         ("0x200", "mov al, byte ptr [ecx + <OFFSET1>]"),
         ("0x206", "jmp dword ptr [eax*4 + <OFFSET2>]"),
-        ("", "Jump table:"),
-        ("0x20d", "start + 0x33"),
-        ("0x211", "start + 0x43"),
-        ("", "Data table:"),
-        ("0x215", "0x5"),
-        ("0x216", "0x2"),
-        ("0x217", "0x3"),
-        (
-            "0x218",
-            "0x0",
-        ),
-        ("0x219", "0x3"),
+        ("0x20d", "dd start + 0x33"),
+        ("0x211", "dd start + 0x43"),
+        ("0x215", "db 0x5"),
+        ("0x216", "db 0x2"),
+        ("0x217", "db 0x3"),
+        ("0x218", "db 0x0"),
+        ("0x219", "db 0x3"),
     ]
 
     assert diffreport.diff.recomp_inst == [
         ("0x400", "mov al, byte ptr [ecx + <OFFSET1>]"),
         ("0x406", "jmp dword ptr [eax*4 + <OFFSET2>]"),
-        ("", "Jump table:"),
-        ("0x40d", "start + 0x33"),
-        ("0x411", "start + 0x43"),
-        ("", "Data table:"),
-        ("0x415", "0x3"),
-        ("0x416", "0x2"),
-        ("0x417", "0x5"),
-        ("0x418", "0x0"),
-        ("0x419", "0x3"),
+        ("0x40d", "dd start + 0x33"),
+        ("0x411", "dd start + 0x43"),
+        ("0x415", "db 0x3"),
+        ("0x416", "db 0x2"),
+        ("0x417", "db 0x5"),
+        ("0x418", "db 0x0"),
+        ("0x419", "db 0x3"),
     ]
 
 
