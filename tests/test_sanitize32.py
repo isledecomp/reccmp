@@ -11,8 +11,8 @@ from reccmp.compare.asm.replacement import (
 from reccmp.compare.asm.instgen import get_disassembler
 
 
-def parse_rows(p: ParseAsm, code: bytes, start: int) -> list[tuple[int | None, str]]:
-    """CLAUDE SAYS: `parse_asm` as `(address, line)` rows."""
+def parse_asm(p: ParseAsm, code: bytes, start: int) -> list[tuple[int, str]]:
+    """Refactor bridge: Wrapper that zips `ParseAsm` result."""
     addrs, lines = p.parse_asm(code, start)
     return list(zip(addrs, lines))
 
@@ -517,13 +517,13 @@ def test_16bit_mode():
 
     # Interpreted as CALL to 32-bit pointer
     p = ParseAsm(is_32bit=True)
-    assert parse_rows(p, code, 0x1000) == [
+    assert parse_asm(p, code, 0x1000) == [
         (0x1000, "call <OFFSET1>"),
     ]
 
     # Interpreted as CALL to cs:offset
     p = ParseAsm(is_32bit=False)
-    assert parse_rows(p, code, 0x1000) == [
+    assert parse_asm(p, code, 0x1000) == [
         (0x1000, "call <OFFSET1>"),
         (0x1003, "shl bx, 1"),
     ]
@@ -541,7 +541,7 @@ def test_16bit_calls():
     start = 0x10000000
     p = ParseAsm(is_32bit=False)
     # Placeholders used for both.
-    assert parse_rows(p, code, start) == [
+    assert parse_asm(p, code, start) == [
         (start, "call <OFFSET1>"),
         (start + 3, "lcall <OFFSET2>"),
     ]
@@ -554,7 +554,7 @@ def test_16bit_calls():
     # Near call uses code seg to get full address.
     # It also adds the instruction size to the raw value, similar to jumps.
     # Capstone makes these adjustments automatically.
-    assert parse_rows(p, code, start) == [
+    assert parse_asm(p, code, start) == [
         (start, "call Hello"),
         (start + 3, "lcall Test"),
     ]
@@ -575,7 +575,7 @@ def test_16bit_jump_table():
 
     start = 0x10001000
     p = ParseAsm(is_32bit=False)
-    asm = parse_rows(p, code, start)
+    asm = parse_asm(p, code, start)
 
     assert asm[0] == (start, "jmp word ptr cs:[bx + 0x1010]")
     # Sanitized offsets are relative to the function start.
@@ -599,7 +599,7 @@ def test_32bit_jump_table():
 
     start = 0x10000000
     p = ParseAsm(is_32bit=True)
-    asm = parse_rows(p, code, start)
+    asm = parse_asm(p, code, start)
 
     assert asm[0] == (start, "jmp dword ptr [eax*4 + 0x10000010]")
     # Sanitized offsets are relative to the function start.
