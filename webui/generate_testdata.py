@@ -10,13 +10,14 @@ def make_diff(
     orig: list[tuple[int, str]], recomp: list[tuple[int, str]]
 ) -> RawDiffOutput:
     """Diff two lists of (address, instruction text)."""
+    orig_text = [text for _, text in orig]
+    recomp_text = [text for _, text in recomp]
     return RawDiffOutput(
-        codes=SequenceMatcher(
-            [text for _, text in orig],
-            [text for _, text in recomp],
-        ).get_opcodes(),
-        orig_inst=[(hex(addr), text) for addr, text in orig],
-        recomp_inst=[(hex(addr), text) for addr, text in recomp],
+        codes=SequenceMatcher(orig_text, recomp_text).get_opcodes(),
+        orig_addrs=[addr for addr, _ in orig],
+        recomp_addrs=[addr for addr, _ in recomp],
+        orig_text=orig_text,
+        recomp_text=recomp_text,
     )
 
 

@@ -38,8 +38,10 @@ def create_entity(**kwargs) -> dict:
 def sample_rdiff() -> RawDiffOutput:
     return RawDiffOutput(
         codes=[("equal", 0, 1, 0, 1)],
-        orig_inst=[("0x0", "xor eax, eax")],
-        recomp_inst=[("0x0", "ret ")],
+        orig_addrs=[0x0],
+        recomp_addrs=[0x0],
+        orig_text=["xor eax, eax"],
+        recomp_text=["ret "],
     )
 
 

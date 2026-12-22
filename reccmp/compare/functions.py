@@ -227,20 +227,12 @@ class FunctionComparator:
         else:
             is_effective = False
 
-        # Convert the addresses to hex string for the diff output
-        orig_for_printing = [
-            (hex(addr), instr) for addr, instr in zip(orig_addrs, orig_asm)
-        ]
-
         pinned_recomp_indices = {recomp_index for _, recomp_index in line_pins}
         recomp_for_printing = [
-            (
-                hex(addr),
-                self._print_recomp_instruction(
-                    instruction,
-                    source_ref=self._source_ref_of_recomp_addr(addr),
-                    is_pinned=line_index in pinned_recomp_indices,
-                ),
+            self._print_recomp_instruction(
+                instruction,
+                source_ref=self._source_ref_of_recomp_addr(addr),
+                is_pinned=line_index in pinned_recomp_indices,
             )
             for line_index, (addr, instruction) in enumerate(
                 zip(recomp_addrs, recomp_asm)
@@ -250,8 +242,10 @@ class FunctionComparator:
         return EntityCompareResult(
             diff=RawDiffOutput(
                 codes=diff.get_opcodes(),
-                orig_inst=orig_for_printing,
-                recomp_inst=recomp_for_printing,
+                orig_addrs=orig_addrs,
+                recomp_addrs=recomp_addrs,
+                orig_text=orig_asm,
+                recomp_text=recomp_for_printing,
             ),
             is_effective_match=is_effective,
             match_ratio=diff.ratio(),

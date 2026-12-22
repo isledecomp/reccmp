@@ -381,13 +381,13 @@ class Compare:
 
             return "(no match)"
 
-        orig_text = []
-        recomp_text = []
+        orig_text: list[str] = []
+        recomp_text: list[str] = []
         ratio = 0.0
         n_entries = 0
 
         # Now compare each pointer from the two vtables.
-        for i, (raw_orig, raw_recomp) in enumerate(raw_addrs):
+        for raw_orig, raw_recomp in raw_addrs:
             orig = (
                 self._db.get(ImageId.ORIG, raw_orig) if raw_orig is not None else None
             )
@@ -405,23 +405,25 @@ class Compare:
                 ratio += 1
 
             n_entries += 1
-            index = f"vtable0x{i*4:02x}"
-            orig_text.append((index, match_text(orig, raw_orig)))
-            recomp_text.append((index, match_text(recomp)))
+            orig_text.append(match_text(orig, raw_orig))
+            recomp_text.append(match_text(recomp))
 
         ratio = ratio / float(n_entries) if n_entries > 0 else 0.0
 
         opcodes = difflib.SequenceMatcher(
             None,
-            [x[1] for x in orig_text],
-            [x[1] for x in recomp_text],
+            orig_text,
+            recomp_text,
         ).get_opcodes()
 
+        # TODO: Assumes 32-bit pointers. (GH #573)
         return EntityCompareResult(
             diff=RawDiffOutput(
                 codes=opcodes,
-                orig_inst=orig_text,
-                recomp_inst=recomp_text,
+                orig_addrs=[match.orig_addr + i * 4 for i in range(n_entries)],
+                recomp_addrs=[match.recomp_addr + i * 4 for i in range(n_entries)],
+                orig_text=orig_text,
+                recomp_text=recomp_text,
             ),
             match_ratio=ratio,
         )
