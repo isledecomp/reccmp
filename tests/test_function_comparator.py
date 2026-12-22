@@ -12,6 +12,7 @@ from reccmp.compare.functions import (
 )
 from reccmp.compare.asm.replacement import OperandType
 from reccmp.compare.lines import LinesDb
+from reccmp.report.diff import RawDiffOutput
 from reccmp.types import EntityType, ImageId
 from .raw_image import RawImage
 
@@ -103,6 +104,14 @@ def add_line_annotation(
         batch.match(orig_addr, recomp_addr)
 
 
+def orig_lines(diff: RawDiffOutput) -> list[tuple[int, str]]:
+    return list(zip(diff.orig_addrs, diff.orig_text))
+
+
+def recomp_lines(diff: RawDiffOutput) -> list[tuple[int, str]]:
+    return list(zip(diff.recomp_addrs, diff.recomp_text))
+
+
 def test_simple_identical_diff(
     db: EntityDb, lines_db: LinesDb, report: ReccmpReportProtocol
 ):
@@ -116,28 +125,28 @@ def test_simple_identical_diff(
     # Should still return asm and opcodes even though this function is a match.
     assert diffreport.diff.codes == [("equal", 0, 9, 0, 9)]
 
-    assert diffreport.diff.orig_inst == [
-        ("0x200", "push ebp"),
-        ("0x201", "mov ebp, esp"),
-        ("0x203", "sub esp, 0x2c"),
-        ("0x206", "push ebx"),
-        ("0x207", "push esi"),
-        ("0x208", "push edi"),
-        ("0x209", "mov word ptr [ebp - 8], 0"),
-        ("0x20f", "mov word ptr [ebp - 0x10], 0"),
-        ("0x215", "mov eax, dword ptr [ebp + 0x14]"),
+    assert orig_lines(diffreport.diff) == [
+        (0x200, "push ebp"),
+        (0x201, "mov ebp, esp"),
+        (0x203, "sub esp, 0x2c"),
+        (0x206, "push ebx"),
+        (0x207, "push esi"),
+        (0x208, "push edi"),
+        (0x209, "mov word ptr [ebp - 8], 0"),
+        (0x20F, "mov word ptr [ebp - 0x10], 0"),
+        (0x215, "mov eax, dword ptr [ebp + 0x14]"),
     ]
 
-    assert diffreport.diff.recomp_inst == [
-        ("0x400", "push ebp"),
-        ("0x401", "mov ebp, esp"),
-        ("0x403", "sub esp, 0x2c"),
-        ("0x406", "push ebx"),
-        ("0x407", "push esi"),
-        ("0x408", "push edi"),
-        ("0x409", "mov word ptr [ebp - 8], 0"),
-        ("0x40f", "mov word ptr [ebp - 0x10], 0"),
-        ("0x415", "mov eax, dword ptr [ebp + 0x14]"),
+    assert recomp_lines(diffreport.diff) == [
+        (0x400, "push ebp"),
+        (0x401, "mov ebp, esp"),
+        (0x403, "sub esp, 0x2c"),
+        (0x406, "push ebx"),
+        (0x407, "push esi"),
+        (0x408, "push edi"),
+        (0x409, "mov word ptr [ebp - 8], 0"),
+        (0x40F, "mov word ptr [ebp - 0x10], 0"),
+        (0x415, "mov eax, dword ptr [ebp + 0x14]"),
     ]
 
 
@@ -157,16 +166,16 @@ def test_simple_nontrivial_diff(
         ("replace", 2, 3, 2, 3),
     ]
 
-    assert diffreport.diff.orig_inst == [
-        ("0x200", "mov word ptr [ebp - 8], 0"),
-        ("0x206", "mov word ptr [ebp - 0x10], 0"),
-        ("0x20c", "mov eax, dword ptr [ebp + 0x14]"),
+    assert orig_lines(diffreport.diff) == [
+        (0x200, "mov word ptr [ebp - 8], 0"),
+        (0x206, "mov word ptr [ebp - 0x10], 0"),
+        (0x20C, "mov eax, dword ptr [ebp + 0x14]"),
     ]
 
-    assert diffreport.diff.recomp_inst == [
-        ("0x400", "mov word ptr [ebp - 8], 0"),
-        ("0x406", "mov word ptr [ebp - 0x10], 0"),
-        ("0x40c", "mov edx, dword ptr [ecx + 0x14]"),
+    assert recomp_lines(diffreport.diff) == [
+        (0x400, "mov word ptr [ebp - 8], 0"),
+        (0x406, "mov word ptr [ebp - 0x10], 0"),
+        (0x40C, "mov edx, dword ptr [ecx + 0x14]"),
     ]
 
 
@@ -199,51 +208,51 @@ def test_example_where_diff_mismatches_lines(
         ("replace", 8, 19, 16, 22),
     ]
 
-    assert diffreport.diff.orig_inst == [
-        ("0x200", "sub ecx, eax"),
-        ("0x202", "dec ecx"),
-        ("0x203", "mov word ptr [ebp - 0x28], cx"),
-        ("0x207", "jmp 0x1d1"),
-        ("0x20c", "jmp 0xe"),
-        ("0x211", "movsx eax, word ptr [ebp - 0x18]"),
-        ("0x215", "movsx ecx, word ptr [ebp - 0x28]"),
-        ("0x219", "add eax, ecx"),
-        ("0x21b", "mov word ptr [ebp - 0x28], ax"),
-        ("0x21f", "mov eax, dword ptr [ebp - 0x14]"),
-        ("0x222", "mov ax, word ptr [eax]"),
-        ("0x225", "mov word ptr [ebp - 0x18], ax"),
-        ("0x229", "add dword ptr [ebp - 0x14], 2"),
-        ("0x22d", "movsx eax, word ptr [ebp - 0x18]"),
-        ("0x231", "test eax, eax"),
-        ("0x233", "jl 0xa"),
-        ("0x239", "jmp 0x19a"),
-        ("0x23e", "jmp 0x68"),
-        ("0x243", "test byte ptr [ebp - 0x17], 0x40"),
+    assert orig_lines(diffreport.diff) == [
+        (0x200, "sub ecx, eax"),
+        (0x202, "dec ecx"),
+        (0x203, "mov word ptr [ebp - 0x28], cx"),
+        (0x207, "jmp 0x1d1"),
+        (0x20C, "jmp 0xe"),
+        (0x211, "movsx eax, word ptr [ebp - 0x18]"),
+        (0x215, "movsx ecx, word ptr [ebp - 0x28]"),
+        (0x219, "add eax, ecx"),
+        (0x21B, "mov word ptr [ebp - 0x28], ax"),
+        (0x21F, "mov eax, dword ptr [ebp - 0x14]"),
+        (0x222, "mov ax, word ptr [eax]"),
+        (0x225, "mov word ptr [ebp - 0x18], ax"),
+        (0x229, "add dword ptr [ebp - 0x14], 2"),
+        (0x22D, "movsx eax, word ptr [ebp - 0x18]"),
+        (0x231, "test eax, eax"),
+        (0x233, "jl 0xa"),
+        (0x239, "jmp 0x19a"),
+        (0x23E, "jmp 0x68"),
+        (0x243, "test byte ptr [ebp - 0x17], 0x40"),
     ]
 
-    assert diffreport.diff.recomp_inst == [
-        ("0x400", "sub ecx, eax"),
-        ("0x402", "dec ecx"),
-        ("0x403", "mov word ptr [ebp - 4], cx"),
-        ("0x407", "mov eax, dword ptr [ebp - 0xc]"),
-        ("0x40a", "mov ax, word ptr [eax]"),
-        ("0x40d", "mov word ptr [ebp - 0x10], ax"),
-        ("0x411", "add dword ptr [ebp - 0xc], 2"),
-        ("0x415", "movsx eax, word ptr [ebp - 0x10]"),
-        ("0x419", "test eax, eax"),
-        ("0x41b", "jge 0x7e"),
-        ("0x421", "movsx eax, word ptr [ebp - 0x10]"),
-        ("0x425", "test ah, 0x40"),
-        ("0x428", "je 0x13"),
-        ("0x42e", "movsx eax, word ptr [ebp - 4]"),
-        ("0x432", "movsx ecx, word ptr [ebp - 0x10]"),
-        ("0x436", "add eax, ecx"),
-        ("0x438", "mov word ptr [ebp - 4], ax"),
-        ("0x43c", "jmp 0x161"),
-        ("0x441", "mov eax, dword ptr [ebp - 0x10]"),
-        ("0x444", "push eax"),
-        ("0x445", "mov eax, dword ptr [ebp - 4]"),
-        ("0x448", "push eax"),
+    assert recomp_lines(diffreport.diff) == [
+        (0x400, "sub ecx, eax"),
+        (0x402, "dec ecx"),
+        (0x403, "mov word ptr [ebp - 4], cx"),
+        (0x407, "mov eax, dword ptr [ebp - 0xc]"),
+        (0x40A, "mov ax, word ptr [eax]"),
+        (0x40D, "mov word ptr [ebp - 0x10], ax"),
+        (0x411, "add dword ptr [ebp - 0xc], 2"),
+        (0x415, "movsx eax, word ptr [ebp - 0x10]"),
+        (0x419, "test eax, eax"),
+        (0x41B, "jge 0x7e"),
+        (0x421, "movsx eax, word ptr [ebp - 0x10]"),
+        (0x425, "test ah, 0x40"),
+        (0x428, "je 0x13"),
+        (0x42E, "movsx eax, word ptr [ebp - 4]"),
+        (0x432, "movsx ecx, word ptr [ebp - 0x10]"),
+        (0x436, "add eax, ecx"),
+        (0x438, "mov word ptr [ebp - 4], ax"),
+        (0x43C, "jmp 0x161"),
+        (0x441, "mov eax, dword ptr [ebp - 0x10]"),
+        (0x444, "push eax"),
+        (0x445, "mov eax, dword ptr [ebp - 4]"),
+        (0x448, "push eax"),
     ]
 
 
@@ -273,53 +282,53 @@ def test_impact_of_line_annotation(
     # The asm is the same as the previous function "test_example_where_diff_mismatches_lines"
     # except for two instructions shown below:
 
-    assert diffreport.diff.orig_inst == [
-        ("0x200", "sub ecx, eax"),
-        ("0x202", "dec ecx"),
-        ("0x203", "mov word ptr [ebp - 0x28], cx"),
-        ("0x207", "jmp 0x1d1"),
+    assert orig_lines(diffreport.diff) == [
+        (0x200, "sub ecx, eax"),
+        (0x202, "dec ecx"),
+        (0x203, "mov word ptr [ebp - 0x28], cx"),
+        (0x207, "jmp 0x1d1"),
         # LINE entity provides a name for this jump destination:
-        ("0x20c", "jmp cppfile.cpp:384 (LINE)"),
-        ("0x211", "movsx eax, word ptr [ebp - 0x18]"),
-        ("0x215", "movsx ecx, word ptr [ebp - 0x28]"),
-        ("0x219", "add eax, ecx"),
-        ("0x21b", "mov word ptr [ebp - 0x28], ax"),
-        ("0x21f", "mov eax, dword ptr [ebp - 0x14]"),
-        ("0x222", "mov ax, word ptr [eax]"),
-        ("0x225", "mov word ptr [ebp - 0x18], ax"),
-        ("0x229", "add dword ptr [ebp - 0x14], 2"),
-        ("0x22d", "movsx eax, word ptr [ebp - 0x18]"),
-        ("0x231", "test eax, eax"),
-        ("0x233", "jl 0xa"),
-        ("0x239", "jmp 0x19a"),
-        ("0x23e", "jmp 0x68"),
-        ("0x243", "test byte ptr [ebp - 0x17], 0x40"),
+        (0x20C, "jmp cppfile.cpp:384 (LINE)"),
+        (0x211, "movsx eax, word ptr [ebp - 0x18]"),
+        (0x215, "movsx ecx, word ptr [ebp - 0x28]"),
+        (0x219, "add eax, ecx"),
+        (0x21B, "mov word ptr [ebp - 0x28], ax"),
+        (0x21F, "mov eax, dword ptr [ebp - 0x14]"),
+        (0x222, "mov ax, word ptr [eax]"),
+        (0x225, "mov word ptr [ebp - 0x18], ax"),
+        (0x229, "add dword ptr [ebp - 0x14], 2"),
+        (0x22D, "movsx eax, word ptr [ebp - 0x18]"),
+        (0x231, "test eax, eax"),
+        (0x233, "jl 0xa"),
+        (0x239, "jmp 0x19a"),
+        (0x23E, "jmp 0x68"),
+        (0x243, "test byte ptr [ebp - 0x17], 0x40"),
     ]
 
-    assert diffreport.diff.recomp_inst == [
-        ("0x400", "sub ecx, eax"),
-        ("0x402", "dec ecx"),
-        ("0x403", "mov word ptr [ebp - 4], cx"),
+    assert recomp_lines(diffreport.diff) == [
+        (0x400, "sub ecx, eax"),
+        (0x402, "dec ecx"),
+        (0x403, "mov word ptr [ebp - 4], cx"),
         # line number and pin indicator:
-        ("0x407", "mov eax, dword ptr [ebp - 0xc] \t(test.cpp:123, pinned)"),
-        ("0x40a", "mov ax, word ptr [eax]"),
-        ("0x40d", "mov word ptr [ebp - 0x10], ax"),
-        ("0x411", "add dword ptr [ebp - 0xc], 2"),
-        ("0x415", "movsx eax, word ptr [ebp - 0x10]"),
-        ("0x419", "test eax, eax"),
-        ("0x41b", "jge 0x7e"),
-        ("0x421", "movsx eax, word ptr [ebp - 0x10]"),
-        ("0x425", "test ah, 0x40"),
-        ("0x428", "je 0x13"),
-        ("0x42e", "movsx eax, word ptr [ebp - 4]"),
-        ("0x432", "movsx ecx, word ptr [ebp - 0x10]"),
-        ("0x436", "add eax, ecx"),
-        ("0x438", "mov word ptr [ebp - 4], ax"),
-        ("0x43c", "jmp 0x161"),
-        ("0x441", "mov eax, dword ptr [ebp - 0x10]"),
-        ("0x444", "push eax"),
-        ("0x445", "mov eax, dword ptr [ebp - 4]"),
-        ("0x448", "push eax"),
+        (0x407, "mov eax, dword ptr [ebp - 0xc] \t(test.cpp:123, pinned)"),
+        (0x40A, "mov ax, word ptr [eax]"),
+        (0x40D, "mov word ptr [ebp - 0x10], ax"),
+        (0x411, "add dword ptr [ebp - 0xc], 2"),
+        (0x415, "movsx eax, word ptr [ebp - 0x10]"),
+        (0x419, "test eax, eax"),
+        (0x41B, "jge 0x7e"),
+        (0x421, "movsx eax, word ptr [ebp - 0x10]"),
+        (0x425, "test ah, 0x40"),
+        (0x428, "je 0x13"),
+        (0x42E, "movsx eax, word ptr [ebp - 4]"),
+        (0x432, "movsx ecx, word ptr [ebp - 0x10]"),
+        (0x436, "add eax, ecx"),
+        (0x438, "mov word ptr [ebp - 4], ax"),
+        (0x43C, "jmp 0x161"),
+        (0x441, "mov eax, dword ptr [ebp - 0x10]"),
+        (0x444, "push eax"),
+        (0x445, "mov eax, dword ptr [ebp - 4]"),
+        (0x448, "push eax"),
     ]
 
 
@@ -394,12 +403,12 @@ def test_displacement_out_of_range(
 
     assert diffreport.diff.codes == [("replace", 0, 1, 0, 1)]
 
-    assert diffreport.diff.orig_inst == [
-        ("0x200", "mov dword ptr [eax*4 + 0xc815a8], edi"),
+    assert orig_lines(diffreport.diff) == [
+        (0x200, "mov dword ptr [eax*4 + 0xc815a8], edi"),
     ]
 
-    assert diffreport.diff.recomp_inst == [
-        ("0x400", "mov dword ptr [eax*4 + 0xd015a8], edi"),
+    assert recomp_lines(diffreport.diff) == [
+        (0x400, "mov dword ptr [eax*4 + 0xd015a8], edi"),
     ]
 
 
@@ -415,12 +424,12 @@ def test_displacement_in_range(
 
     assert diffreport.diff.codes == [("equal", 0, 1, 0, 1)]
 
-    assert diffreport.diff.orig_inst == [
-        ("0x200", "mov dword ptr [eax*4 + <OFFSET1>], edi"),
+    assert orig_lines(diffreport.diff) == [
+        (0x200, "mov dword ptr [eax*4 + <OFFSET1>], edi"),
     ]
 
-    assert diffreport.diff.recomp_inst == [
-        ("0x400", "mov dword ptr [eax*4 + <OFFSET1>], edi"),
+    assert recomp_lines(diffreport.diff) == [
+        (0x400, "mov dword ptr [eax*4 + <OFFSET1>], edi"),
     ]
 
 
@@ -441,12 +450,12 @@ def test_displacement_with_match(
 
     assert diffreport.match_ratio == 1.0
 
-    assert diffreport.diff.orig_inst == [
-        ("0x200", "mov dword ptr [eax*4 + some_global (DATA)], edi"),
+    assert orig_lines(diffreport.diff) == [
+        (0x200, "mov dword ptr [eax*4 + some_global (DATA)], edi"),
     ]
 
-    assert diffreport.diff.recomp_inst == [
-        ("0x400", "mov dword ptr [eax*4 + some_global (DATA)], edi"),
+    assert recomp_lines(diffreport.diff) == [
+        (0x400, "mov dword ptr [eax*4 + some_global (DATA)], edi"),
     ]
 
 
@@ -463,12 +472,12 @@ def test_immediate_out_of_range(
 
     assert diffreport.match_ratio == 1.0
 
-    assert diffreport.diff.orig_inst == [
-        ("0x200", "push 0x3f000000"),
+    assert orig_lines(diffreport.diff) == [
+        (0x200, "push 0x3f000000"),
     ]
 
-    assert diffreport.diff.recomp_inst == [
-        ("0x400", "push 0x3f000000"),
+    assert recomp_lines(diffreport.diff) == [
+        (0x400, "push 0x3f000000"),
     ]
 
 
@@ -513,16 +522,16 @@ def test_jump_table_wrong_order(
         ("delete", 2, 3, 3, 3),
     ]
 
-    assert diffreport.diff.orig_inst == [
-        ("0x200", "jmp dword ptr [eax*4 + <OFFSET1>]"),
-        ("0x207", "dd start + 0x233"),
-        ("0x20b", "dd start + 0x243"),
+    assert orig_lines(diffreport.diff) == [
+        (0x200, "jmp dword ptr [eax*4 + <OFFSET1>]"),
+        (0x207, "dd start + 0x233"),
+        (0x20B, "dd start + 0x243"),
     ]
 
-    assert diffreport.diff.recomp_inst == [
-        ("0x400", "jmp dword ptr [eax*4 + <OFFSET1>]"),
-        ("0x407", "dd start + 0x243"),
-        ("0x40b", "dd start + 0x233"),
+    assert recomp_lines(diffreport.diff) == [
+        (0x400, "jmp dword ptr [eax*4 + <OFFSET1>]"),
+        (0x407, "dd start + 0x243"),
+        (0x40B, "dd start + 0x233"),
     ]
 
 
@@ -566,28 +575,28 @@ def test_data_table_wrong_order(
         ("equal", 7, 9, 7, 9),
     ]
 
-    assert diffreport.diff.orig_inst == [
-        ("0x200", "mov al, byte ptr [ecx + <OFFSET1>]"),
-        ("0x206", "jmp dword ptr [eax*4 + <OFFSET2>]"),
-        ("0x20d", "dd start + 0x33"),
-        ("0x211", "dd start + 0x43"),
-        ("0x215", "db 0x5"),
-        ("0x216", "db 0x2"),
-        ("0x217", "db 0x3"),
-        ("0x218", "db 0x0"),
-        ("0x219", "db 0x3"),
+    assert orig_lines(diffreport.diff) == [
+        (0x200, "mov al, byte ptr [ecx + <OFFSET1>]"),
+        (0x206, "jmp dword ptr [eax*4 + <OFFSET2>]"),
+        (0x20D, "dd start + 0x33"),
+        (0x211, "dd start + 0x43"),
+        (0x215, "db 0x5"),
+        (0x216, "db 0x2"),
+        (0x217, "db 0x3"),
+        (0x218, "db 0x0"),
+        (0x219, "db 0x3"),
     ]
 
-    assert diffreport.diff.recomp_inst == [
-        ("0x400", "mov al, byte ptr [ecx + <OFFSET1>]"),
-        ("0x406", "jmp dword ptr [eax*4 + <OFFSET2>]"),
-        ("0x40d", "dd start + 0x33"),
-        ("0x411", "dd start + 0x43"),
-        ("0x415", "db 0x3"),
-        ("0x416", "db 0x2"),
-        ("0x417", "db 0x5"),
-        ("0x418", "db 0x0"),
-        ("0x419", "db 0x3"),
+    assert recomp_lines(diffreport.diff) == [
+        (0x400, "mov al, byte ptr [ecx + <OFFSET1>]"),
+        (0x406, "jmp dword ptr [eax*4 + <OFFSET2>]"),
+        (0x40D, "dd start + 0x33"),
+        (0x411, "dd start + 0x43"),
+        (0x415, "db 0x3"),
+        (0x416, "db 0x2"),
+        (0x417, "db 0x5"),
+        (0x418, "db 0x0"),
+        (0x419, "db 0x3"),
     ]
 
 
@@ -605,11 +614,11 @@ def test_source_reference_without_line_annotation(
     assert diffreport.diff.codes == [
         ("replace", 0, 1, 0, 1),
     ]
-    assert diffreport.diff.orig_inst == [
-        ("0x200", "mov dword ptr [eax*4 + 0xc815a8], edi"),
+    assert orig_lines(diffreport.diff) == [
+        (0x200, "mov dword ptr [eax*4 + 0xc815a8], edi"),
     ]
-    assert diffreport.diff.recomp_inst == [
-        ("0x400", "mov dword ptr [eax*4 + 0xd015a8], edi \t(test.cpp:42)"),
+    assert recomp_lines(diffreport.diff) == [
+        (0x400, "mov dword ptr [eax*4 + 0xd015a8], edi \t(test.cpp:42)"),
     ]
 
 
@@ -646,8 +655,8 @@ def test_compare_without_distinct_size(
 
     assert diffreport.match_ratio == 1.0
     assert diffreport.diff.codes == [("equal", 0, 1, 0, 1)]
-    assert diffreport.diff.orig_inst == [("0x0", "nop ")]
-    assert diffreport.diff.recomp_inst == [("0x0", "nop ")]
+    assert orig_lines(diffreport.diff) == [(0x0, "nop ")]
+    assert recomp_lines(diffreport.diff) == [(0x0, "nop ")]
 
 
 def test_compare_with_distinct_size(
@@ -688,14 +697,14 @@ def test_compare_with_distinct_size(
         ("equal", 0, 1, 0, 1),
         ("delete", 1, 4, 1, 1),
     ]
-    assert diffreport.diff.orig_inst == [
-        ("0x0", "nop "),
-        ("0x1", "nop "),
-        ("0x2", "nop "),
-        ("0x3", "ret "),
+    assert orig_lines(diffreport.diff) == [
+        (0x0, "nop "),
+        (0x1, "nop "),
+        (0x2, "nop "),
+        (0x3, "ret "),
     ]
-    assert diffreport.diff.recomp_inst == [
-        ("0x0", "nop "),
+    assert recomp_lines(diffreport.diff) == [
+        (0x0, "nop "),
     ]
 
 
@@ -762,7 +771,7 @@ def test_line_after_pinned_line(
 
     diffreport = compare_functions(db, lines_db, code, code, report)
 
-    assert diffreport.diff.recomp_inst == [
-        ("0x400", "mov dword ptr [ebp + 8], 1 \t(test.cpp:4, pinned)"),
-        ("0x407", "mov dword ptr [ebp + 0xc], 2 \t(test.cpp:5)"),
+    assert recomp_lines(diffreport.diff) == [
+        (0x400, "mov dword ptr [ebp + 8], 1 \t(test.cpp:4, pinned)"),
+        (0x407, "mov dword ptr [ebp + 0xc], 2 \t(test.cpp:5)"),
     ]

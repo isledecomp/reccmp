@@ -233,14 +233,22 @@ def dump_all_matched_functions(report: ReccmpStatusReport):
 
     # Extract instructions from each compared entity in both address spaces.
     orig_items = [
-        (entity.orig_addr, entity.display_name, entity.rdiff.orig_inst)
+        (
+            entity.orig_addr,
+            entity.display_name,
+            zip(entity.rdiff.orig_addrs, entity.rdiff.orig_text),
+        )
         for entity in report.entities.values()
         if entity.recomp_addr is not None and entity.rdiff is not None
     ]
 
     # mypy: recomp_addr can be None, but not for the matched entities we are reviewing.
     recomp_items = [
-        (entity.recomp_addr, entity.display_name, entity.rdiff.recomp_inst)
+        (
+            entity.recomp_addr,
+            entity.display_name,
+            zip(entity.rdiff.recomp_addrs, entity.rdiff.recomp_text),
+        )
         for entity in report.entities.values()
         if entity.recomp_addr is not None and entity.rdiff is not None
     ]
@@ -260,10 +268,7 @@ def dump_all_matched_functions(report: ReccmpStatusReport):
             for _, name, instructions in vitals:
                 f.write(f"; {name}\n")
                 for addr, line in instructions:
-                    if addr:
-                        f.write(f"{addr:10}: {line}\n")
-                    else:
-                        f.write(f"        : {line}\n")
+                    f.write(f"{format_address(addr):10}: {line}\n")
 
 
 def main() -> int:

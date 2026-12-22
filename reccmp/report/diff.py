@@ -3,14 +3,14 @@ from typing import Iterable, Sequence
 from typing_extensions import NotRequired, TypedDict
 from reccmp.difflib import DiffOpcode, get_grouped_opcodes
 
-CombinedDiffInput = list[tuple[str, str]]
-
 
 @dataclasses.dataclass
 class RawDiffOutput:
     codes: list[DiffOpcode] = dataclasses.field(default_factory=list)
-    orig_inst: CombinedDiffInput = dataclasses.field(default_factory=list)
-    recomp_inst: CombinedDiffInput = dataclasses.field(default_factory=list)
+    orig_addrs: list[int] = dataclasses.field(default_factory=list)
+    recomp_addrs: list[int] = dataclasses.field(default_factory=list)
+    orig_text: list[str] = dataclasses.field(default_factory=list)
+    recomp_text: list[str] = dataclasses.field(default_factory=list)
 
 
 @dataclasses.dataclass
@@ -34,91 +34,67 @@ CombinedDiffOutput = list[tuple[str, list[MatchingOrMismatchingBlock]]]
 
 def combined_diff(
     grouped_opcodes: Iterable[Sequence[DiffOpcode]],
-    orig_combined: CombinedDiffInput,
-    recomp_combined: CombinedDiffInput,
+    diff: RawDiffOutput,
 ) -> CombinedDiffOutput:
-    """We want to diff the original and recomp assembly. The "combined" assembly
-    input has two components: the address of the instruction and the assembly text.
-    We have already diffed the text only. This is the SequenceMatcher object.
-    The SequenceMatcher can generate "opcodes" that describe how to turn "Text A"
-    into "Text B". These refer to list indices of the original arrays, so we can
-    use those to create the final diff and include the address for each line of assembly.
-    This is almost the same procedure as the difflib.unified_diff function, but we
-    are reusing the already generated SequenceMatcher object.
-    """
+    """Generate unified diff output using the addrs and instruction text from `diff` and the
+    opcode groups created by `get_grouped_opcodes`.
 
+    Diff hunks are the lines wrapped with "@@" that indicate the start of a group. The format we use is:
+
+    @@ -(first orig addr),(count of orig instructions) +(first recomp addr),(count of recomp instructions) @@
+    """
     unified_diff = []
+
+    def fmt(addr: int) -> str:
+        return f"{addr:#x}"
 
     for group in grouped_opcodes:
         subgroups: list[MatchingOrMismatchingBlock] = []
 
-        # Keep track of the addresses we've seen in this diff group.
-        # This helps create the "@@" line. (Does this have a name?)
-        # Do it this way because not every line in each list will have an
-        # address. If our context begins or ends on a line that does not
-        # have one, we will have an incomplete range string.
-        orig_addrs = set()
-        recomp_addrs = set()
-
         first, last = group[0], group[-1]
-        orig_range = len(orig_combined[first[1] : last[2]])
-        recomp_range = len(recomp_combined[first[3] : last[4]])
+        orig_addrs = diff.orig_addrs[first[1] : last[2]]
+        recomp_addrs = diff.recomp_addrs[first[3] : last[4]]
 
         for code, i1, i2, j1, j2 in group:
             if code == "equal":
                 # The sections are equal, so the list slices are guaranteed
                 # to have the same length. We only need the diffed value (asm text)
                 # from one of the lists, but we need the addresses from both.
-                # Use zip to put the two lists together and then take out what we want.
                 both = [
                     # Prefer recomp over orig instruction because it may have more information (e.g. source code line)
-                    (orig_addr, recomp_instr, recomp_addr)
-                    for ((orig_addr, _), (recomp_addr, recomp_instr)) in zip(
-                        orig_combined[i1:i2], recomp_combined[j1:j2]
+                    (fmt(orig_addr), recomp_line, fmt(recomp_addr))
+                    for orig_addr, recomp_addr, recomp_line in zip(
+                        diff.orig_addrs[i1:i2],
+                        diff.recomp_addrs[j1:j2],
+                        diff.recomp_text[j1:j2],
                     )
                 ]
 
-                for orig_addr, _, recomp_addr in both:
-                    if orig_addr is not None:
-                        orig_addrs.add(orig_addr)
-
-                    if recomp_addr is not None:
-                        recomp_addrs.add(recomp_addr)
-
                 subgroups.append({"both": both})
             else:
-                for orig_addr, _ in orig_combined[i1:i2]:
-                    if orig_addr is not None:
-                        orig_addrs.add(orig_addr)
-
-                for recomp_addr, _ in recomp_combined[j1:j2]:
-                    if recomp_addr is not None:
-                        recomp_addrs.add(recomp_addr)
-
                 subgroups.append(
                     {
-                        "orig": orig_combined[i1:i2],
-                        "recomp": recomp_combined[j1:j2],
+                        "orig": [
+                            (fmt(addr), line)
+                            for addr, line in zip(
+                                diff.orig_addrs[i1:i2], diff.orig_text[i1:i2]
+                            )
+                        ],
+                        "recomp": [
+                            (fmt(addr), line)
+                            for addr, line in zip(
+                                diff.recomp_addrs[j1:j2], diff.recomp_text[j1:j2]
+                            )
+                        ],
                     }
                 )
 
-        orig_sorted = sorted(orig_addrs)
-        recomp_sorted = sorted(recomp_addrs)
+        orig_first = fmt(min(orig_addrs)) if orig_addrs else "0"
+        recomp_first = fmt(min(recomp_addrs)) if recomp_addrs else "0"
 
-        # We could get a diff group that has no original addresses.
-        # This might happen for a stub function where we are not able to
-        # produce even a single instruction from the original.
-        # In that case, show the best slug line that we can.
-        def peek_front(list_, default=""):
-            try:
-                return list_[0]
-            except IndexError:
-                return default
-
-        orig_first = peek_front(orig_sorted)
-        recomp_first = peek_front(recomp_sorted)
-
-        diff_slug = f"@@ -{orig_first},{orig_range} +{recomp_first},{recomp_range} @@"
+        diff_slug = (
+            f"@@ -{orig_first},{len(orig_addrs)} +{recomp_first},{len(recomp_addrs)} @@"
+        )
 
         unified_diff.append((diff_slug, subgroups))
 
@@ -134,4 +110,4 @@ def raw_diff_to_udiff(
         # One group.
         opcode_groups = [diff.codes]
 
-    return combined_diff(opcode_groups, diff.orig_inst, diff.recomp_inst)
+    return combined_diff(opcode_groups, diff)

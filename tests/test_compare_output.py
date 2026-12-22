@@ -381,8 +381,8 @@ def test_compare_vtable_match():
     assert udiff is not None
     assert udiff == [
         (
-            "@@ -vtable0x00,1 +vtable0x00,1 @@",
-            [{"both": [("vtable0x00", "(0x0 / 0x0)  :  hello", "vtable0x00")]}],
+            "@@ -0x1,1 +0x1,1 @@",
+            [{"both": [("0x1", "(0x0 / 0x0)  :  hello", "0x1")]}],
         )
     ]
 
@@ -436,7 +436,7 @@ def test_compare_vtable_diff():
     assert len(udiff) == 1
 
     [diff_hunk, diff_groups] = udiff[0]
-    assert diff_hunk == "@@ -vtable0x00,32 +vtable0x00,32 @@"
+    assert diff_hunk == "@@ -0xc,32 +0xc,32 @@"
     assert diff_groups[0].keys() == {"orig", "recomp"}
     assert diff_groups[1].keys() == {"both"}
     assert len(diff_groups[1]["both"]) > 10
@@ -635,7 +635,7 @@ def test_compare_vtable_recomp_longer():
     udiff = get_udiff(e)
     assert udiff is not None
     rendered = repr(udiff)
-    assert "vtable0x04" in rendered
+    assert "0x40000c" in rendered
     assert "func1" in rendered
 
 
@@ -683,13 +683,7 @@ def test_compare_vtable_recomp_trailing_padding():
     assert udiff is not None
     assert udiff == [
         (
-            "@@ -vtable0x00,1 +vtable0x00,1 @@",
-            [
-                {
-                    "both": [
-                        ("vtable0x00", "(0x400000 / 0x400000)  :  func0", "vtable0x00")
-                    ]
-                }
-            ],
+            "@@ -0x400004,1 +0x400004,1 @@",
+            [{"both": [("0x400004", "(0x400000 / 0x400000)  :  func0", "0x400004")]}],
         )
     ]
