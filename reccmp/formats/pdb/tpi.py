@@ -8,6 +8,7 @@ from .names import NameTable
 
 class TPIVersion:
     VC2 = 920924
+    V40 = 19950410
     V41 = 19951122
     V50 = 19961031
     V70 = 19990903
@@ -77,8 +78,8 @@ class TPIHeader:
                 id_start, id_end, size = unpack_from("<HHI", data, offset=4)
                 return cls(version, id_start, id_end, size, header_size=12)
 
-            # MSVC 4.1+
-            case TPIVersion.V41:
+            # MSVC 4.0+
+            case TPIVersion.V40 | TPIVersion.V41:
                 id_start, id_end, size = unpack_from("<HHI", data, offset=4)
                 return cls(version, id_start, id_end, size, header_size=16)
 
