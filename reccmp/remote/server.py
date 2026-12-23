@@ -18,7 +18,7 @@ from reccmp.types import EntityType
 from reccmp.report import (
     ReccmpReportEntity,
     ReccmpStatusReport,
-    serialize_reccmp_report,
+    serialize_daemon_report,
 )
 from reccmp.project.detect import (
     RecCmpProject,
@@ -184,7 +184,7 @@ class DaemonApp:
 
             report = filtered
 
-        return serialize_reccmp_report(report, diff_included=diff_included, version=2)
+        return serialize_daemon_report(report, diff_included=diff_included)
 
     def get_entity(self, addr: int) -> ReccmpReportEntity | None:
         # Use the cached report if we have it, but don't build the entire report for one address.
