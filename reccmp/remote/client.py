@@ -8,7 +8,7 @@ from reccmp.project.detect import RecCmpTarget
 from reccmp.report import (
     ReccmpReportEntity,
     ReccmpStatusReport,
-    deserialize_reccmp_report,
+    deserialize_daemon_report,
 )
 from .shared import DaemonReady
 
@@ -115,7 +115,7 @@ class DaemonClient:
         if status != 200:
             raise DaemonError(f"Unexpected status {status} for report")
 
-        return deserialize_reccmp_report(body.decode("utf-8"))
+        return deserialize_daemon_report(body)
 
     def get_match(self, addr: int) -> ReccmpReportEntity | None:
         status, body = daemon_get(f"{self.base_url}/addr/{addr}")

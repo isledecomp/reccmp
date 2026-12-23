@@ -1,5 +1,6 @@
 from pydantic import ValidationError
 from pydantic_core import from_json
+from .daemon import deserialize_daemon_report, serialize_daemon_report
 from .internal import (
     ReccmpReportEntity,
     ReccmpReportDeserializeError,
