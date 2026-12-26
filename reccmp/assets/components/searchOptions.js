@@ -1,10 +1,11 @@
 /** @import { ReccmpInternalState } from '../types' */
 
-import { ReccmpFilterTypeEvent, ReccmpRegisterEvent } from '../events';
+import { ReccmpComponent } from '../component';
+import { ReccmpFilterTypeEvent } from '../events';
 
 // reccmp-pack-begin
-class SearchOptions extends window.HTMLElement {
-  connectedCallback() {
+class SearchOptions extends ReccmpComponent {
+  setup() {
     this.innerHTML = `
 <label><input type="radio" name="filterType" value=1 />Name/address</label>
 <label><input type="radio" name="filterType" value=2 />Asm output</label>
@@ -17,8 +18,6 @@ class SearchOptions extends window.HTMLElement {
         this.dispatchEvent(new ReccmpFilterTypeEvent(value));
       });
     });
-
-    this.dispatchEvent(new ReccmpRegisterEvent(this.update.bind(this)));
   }
 
   /** @param {ReccmpInternalState} state */
@@ -30,6 +29,8 @@ class SearchOptions extends window.HTMLElement {
     });
   }
 }
+
+window.customElements.define('search-options', SearchOptions);
 
 // reccmp-pack-end
 export default SearchOptions;

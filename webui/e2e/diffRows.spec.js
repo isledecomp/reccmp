@@ -155,3 +155,15 @@ test.describe('Diff rows', () => {
     await expect(page.locator('tr[data-diff]').getByText('no diff')).not.toBeAttached();
   });
 });
+
+test('Opening a diff row does not change settings in another open diff row', async ({ page }) => {
+  const names = page.locator('td[data-col="name"]');
+  const diffs = page.locator('tr[data-diff]');
+
+  await names.filter({ hasText: 'IsleApp::SetupVideoFlags' }).click();
+  await diffs.getByRole('radio', { name: 'Both' }).click();
+
+  await names.filter({ hasNotText: 'IsleApp::SetupVideoFlags' }).first().click();
+  await expect(diffs).toHaveCount(2);
+  await expect(diffs.getByRole('radio', { name: 'Both', checked: true })).toHaveCount(1);
+});

@@ -1,17 +1,16 @@
 /** @import { ReccmpInternalState } from '../types' */
 
-import { ReccmpNextPageEvent, ReccmpRegisterEvent } from '../events';
+import { ReccmpComponent } from '../component';
+import { ReccmpNextPageEvent } from '../events';
 
 // reccmp-pack-begin
-class NextPageButton extends window.HTMLElement {
-  connectedCallback() {
+class NextPageButton extends ReccmpComponent {
+  setup() {
     this.innerHTML = `<button>next</button>`;
     const button = /** @type {HTMLButtonElement} */ (this.querySelector('button'));
     button.addEventListener('click', () => {
       this.dispatchEvent(new ReccmpNextPageEvent());
     });
-
-    this.dispatchEvent(new ReccmpRegisterEvent(this.update.bind(this)));
   }
 
   /** @param {ReccmpInternalState} state */
@@ -24,6 +23,8 @@ class NextPageButton extends window.HTMLElement {
     }
   }
 }
+
+window.customElements.define('next-page-button', NextPageButton);
 
 // reccmp-pack-end
 export default NextPageButton;

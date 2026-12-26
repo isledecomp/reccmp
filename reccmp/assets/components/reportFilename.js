@@ -7,5 +7,7 @@ class ReportFilename extends window.HTMLElement {
   }
 }
 
+window.customElements.define('report-filename', ReportFilename);
+
 // reccmp-pack-end
 export default ReportFilename;

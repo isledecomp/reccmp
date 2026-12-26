@@ -1,17 +1,16 @@
 /** @import { ReccmpInternalState } from '../types' */
 
-import { ReccmpRegisterEvent, ReccmpShowRecompEvent } from '../events';
+import { ReccmpComponent } from '../component';
+import { ReccmpShowRecompEvent } from '../events';
 
 // reccmp-pack-begin
-class ShowRecomp extends window.HTMLElement {
-  connectedCallback() {
+class ShowRecomp extends ReccmpComponent {
+  setup() {
     this.innerHTML = `<label><input type="checkbox" />Show recomp address</label>`;
     const checkbox = /** @type {HTMLInputElement} */ (this.querySelector('input[type=checkbox]'));
     checkbox.addEventListener('change', (evt) => {
       this.dispatchEvent(new ReccmpShowRecompEvent(/** @type {HTMLInputElement} */ (evt.target).checked));
     });
-
-    this.dispatchEvent(new ReccmpRegisterEvent(this.update.bind(this)));
   }
 
   /** @param {ReccmpInternalState} state */
@@ -20,6 +19,8 @@ class ShowRecomp extends window.HTMLElement {
     checkbox.checked = showRecomp;
   }
 }
+
+window.customElements.define('show-recomp', ShowRecomp);
 
 // reccmp-pack-end
 export default ShowRecomp;

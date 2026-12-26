@@ -102,28 +102,17 @@ def write_html_report(
     html_file: str, report: ReccmpStatusReport, icon: Path | None = None
 ):
     """Create the interactive HTML diff viewer with the given report."""
-    # For the flat-file report, the component JS files must be added in a particular order
-    # so that any dependencies required by a particular file have already been resolved.
     js_files = [
         "globals.js",
         "events.js",
         "state.js",
         "provider.js",
-        "components/clickToCopy.js",
-        "components/diffDisplay.js",
-        "components/hidePerfect.js",
-        "components/hideStub.js",
-        "components/listingTable.js",
-        "components/nextPageButton.js",
-        "components/pageNumberOf.js",
-        "components/pageSelect.js",
-        "components/prevPageButton.js",
-        "components/progressPercent.js",
-        "components/reportFilename.js",
-        "components/resultCount.js",
-        "components/showRecomp.js",
-        "components/searchbar.js",
-        "components/searchOptions.js",
+        "component.js",
+        # All components depend on component.js and must be loaded after.
+        *sorted(
+            f"components/{path.name}"
+            for path in get_asset_file("components").glob("*.js")
+        ),
         "main.js",
     ]
     reccmp_js = ""

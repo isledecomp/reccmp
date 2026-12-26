@@ -1,7 +1,6 @@
 /** @import {ReccmpSerializedReport, ReccmpReportEntity, ReccmpProgressCounters} from './types' */
 
 // reccmp-pack-begin
-
 /** @type {ReccmpSerializedReport[]} */
 const [{ data: global_reccmp_data, ...global_reccmp_metadata }] = [
   /* RECCMP_REPORT_JSON */
@@ -92,5 +91,4 @@ function getProgressCounters() {
 const global_reccmp_progress = getProgressCounters();
 
 // reccmp-pack-end
-
 export { getDataByAddr, global_reccmp_data, global_reccmp_metadata, global_reccmp_progress };

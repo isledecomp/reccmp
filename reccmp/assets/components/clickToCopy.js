@@ -22,5 +22,7 @@ class ClickToCopy extends window.HTMLElement {
   }
 }
 
+window.customElements.define('click-to-copy', ClickToCopy);
+
 // reccmp-pack-end
 export default ClickToCopy;

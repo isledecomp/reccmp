@@ -1,17 +1,16 @@
 /** @import { ReccmpInternalState } from '../types' */
 
-import { ReccmpHidePerfectEvent, ReccmpRegisterEvent } from '../events';
+import { ReccmpComponent } from '../component';
+import { ReccmpHidePerfectEvent } from '../events';
 
 // reccmp-pack-begin
-class HidePerfect extends window.HTMLElement {
-  connectedCallback() {
+class HidePerfect extends ReccmpComponent {
+  setup() {
     this.innerHTML = `<label><input type="checkbox" />Hide 100% match</label>`;
     const checkbox = /** @type {HTMLInputElement} */ (this.querySelector('input[type=checkbox]'));
     checkbox.addEventListener('change', (evt) => {
       this.dispatchEvent(new ReccmpHidePerfectEvent(/** @type {HTMLInputElement} */ (evt.target).checked));
     });
-
-    this.dispatchEvent(new ReccmpRegisterEvent(this.update.bind(this)));
   }
 
   /** @param {ReccmpInternalState} state */
@@ -20,6 +19,8 @@ class HidePerfect extends window.HTMLElement {
     checkbox.checked = hidePerfect;
   }
 }
+
+window.customElements.define('hide-perfect', HidePerfect);
 
 // reccmp-pack-end
 export default HidePerfect;

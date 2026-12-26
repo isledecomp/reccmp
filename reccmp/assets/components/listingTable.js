@@ -1,4 +1,5 @@
-import { ReccmpRegisterEvent, ReccmpSortColEvent, ReccmpTableEvent, ReccmpToggleExpandedEvent } from '../events';
+import { ReccmpComponent } from '../component';
+import { ReccmpSortColEvent, ReccmpToggleExpandedEvent } from '../events';
 
 /** @import { ColumnNames, ReccmpReportEntity, ReccmpInternalState } from '../types' */
 
@@ -149,16 +150,28 @@ function createHeaderRow(showRecomp, sortCol, sortDesc) {
   return tr;
 }
 
-class ListingTable extends window.HTMLElement {
-  connectedCallback() {
-    this.innerHTML = '<table id="listing"><thead></thead><tbody></tbody></table>';
+class ListingTable extends ReccmpComponent {
+  /** @type {ReccmpReportEntity[] | undefined} */
+  #page;
+  #showRecomp = false;
 
-    this.dispatchEvent(new ReccmpRegisterEvent(this.update.bind(this)));
-    this.dispatchEvent(new ReccmpTableEvent(this.setDiffRow.bind(this)));
+  setup() {
+    this.innerHTML = '<table id="listing"><thead></thead><tbody></tbody></table>';
   }
 
   /** @param {ReccmpInternalState} state */
-  update({ currentPage, expanded, showRecomp, sortCol, sortDesc }) {
+  update(state) {
+    const { currentPage, expanded, showRecomp, sortCol, sortDesc } = state;
+
+    // Check whether the only change is a diff row opening or closing.
+    if (currentPage === this.#page && showRecomp === this.#showRecomp) {
+      this.setDiffRow(state);
+      return;
+    }
+
+    this.#page = currentPage;
+    this.#showRecomp = showRecomp;
+
     const header_row = createHeaderRow(showRecomp, sortCol, sortDesc);
 
     const rows = [];
@@ -225,6 +238,8 @@ class ListingTable extends window.HTMLElement {
     }
   }
 }
+
+window.customElements.define('listing-table', ListingTable);
 
 // reccmp-pack-end
 export { getMatchPercentText, ListingTable };

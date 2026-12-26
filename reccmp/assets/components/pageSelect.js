@@ -1,10 +1,10 @@
 /** @import { ColumnNames, ReccmpReportEntity, ReccmpInternalState } from '../types' */
 
-import { ReccmpRegisterEvent, ReccmpSetPageEvent } from '../events';
+import { ReccmpComponent } from '../component';
+import { ReccmpSetPageEvent } from '../events';
 import { getMatchPercentText } from './listingTable';
 
 // reccmp-pack-begin
-
 /**
  * @param {string} str
  * @returns {string}
@@ -55,16 +55,14 @@ function pageHeadings(pages, sortCol) {
   });
 }
 
-class PageSelect extends window.HTMLElement {
-  connectedCallback() {
+class PageSelect extends ReccmpComponent {
+  setup() {
     this.innerHTML = `<select></select>`;
     const select = /** @type {HTMLSelectElement} */ (this.querySelector('select'));
     select.addEventListener('change', (evt) => {
       const target = /** @type {HTMLSelectElement} */ (evt.target);
       this.dispatchEvent(new ReccmpSetPageEvent(parseInt(target.value, 10)));
     });
-
-    this.dispatchEvent(new ReccmpRegisterEvent(this.update.bind(this)));
   }
 
   /** @param {ReccmpInternalState} state */
@@ -95,6 +93,8 @@ class PageSelect extends window.HTMLElement {
     select.replaceChildren(...options);
   }
 }
+
+window.customElements.define('page-select', PageSelect);
 
 // reccmp-pack-end
 export default PageSelect;

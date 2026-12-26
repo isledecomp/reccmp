@@ -1,17 +1,16 @@
 /** @import { ReccmpInternalState } from '../types' */
 
-import { ReccmpPrevPageEvent, ReccmpRegisterEvent } from '../events';
+import { ReccmpComponent } from '../component';
+import { ReccmpPrevPageEvent } from '../events';
 
 // reccmp-pack-begin
-class PrevPageButton extends window.HTMLElement {
-  connectedCallback() {
+class PrevPageButton extends ReccmpComponent {
+  setup() {
     this.innerHTML = `<button>prev</button>`;
     const button = /** @type {HTMLButtonElement} */ (this.querySelector('button'));
     button.addEventListener('click', () => {
       this.dispatchEvent(new ReccmpPrevPageEvent());
     });
-
-    this.dispatchEvent(new ReccmpRegisterEvent(this.update.bind(this)));
   }
 
   /** @param {ReccmpInternalState} state */
@@ -24,6 +23,8 @@ class PrevPageButton extends window.HTMLElement {
     }
   }
 }
+
+window.customElements.define('prev-page-button', PrevPageButton);
 
 // reccmp-pack-end
 export default PrevPageButton;

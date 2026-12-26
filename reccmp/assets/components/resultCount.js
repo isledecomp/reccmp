@@ -1,18 +1,16 @@
 /** @import { ReccmpInternalState } from '../types' */
 
-import { ReccmpRegisterEvent } from '../events';
+import { ReccmpComponent } from '../component';
 
 // reccmp-pack-begin
-class ResultCount extends window.HTMLElement {
-  connectedCallback() {
-    this.dispatchEvent(new ReccmpRegisterEvent(this.update.bind(this)));
-  }
-
+class ResultCount extends ReccmpComponent {
   /** @param {ReccmpInternalState} state */
   update({ results }) {
     this.textContent = String(results.length);
   }
 }
+
+window.customElements.define('result-count', ResultCount);
 
 // reccmp-pack-end
 export default ResultCount;

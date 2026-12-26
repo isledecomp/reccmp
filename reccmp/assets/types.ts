@@ -75,4 +75,4 @@ export interface ReccmpInternalState {
   pageSize: number;
 }
 
-export type InternalStateCallback = (state: ReccmpInternalState) => void;
+export type InternalStateCallback = (state: ReccmpInternalState, unsubscribe: () => void) => void;
