@@ -13,5 +13,4 @@ class ResultCount extends ReccmpComponent {
 window.customElements.define('result-count', ResultCount);
 
 // reccmp-pack-end
-
 export default ResultCount;

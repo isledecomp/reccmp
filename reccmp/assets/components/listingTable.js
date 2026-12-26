@@ -242,5 +242,4 @@ class ListingTable extends ReccmpComponent {
 window.customElements.define('listing-table', ListingTable);
 
 // reccmp-pack-end
-
 export { getMatchPercentText, ListingTable };

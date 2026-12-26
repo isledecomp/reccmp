@@ -5,7 +5,6 @@ import { ReccmpSetPageEvent } from '../events';
 import { getMatchPercentText } from './listingTable';
 
 // reccmp-pack-begin
-
 /**
  * @param {string} str
  * @returns {string}
@@ -98,5 +97,4 @@ class PageSelect extends ReccmpComponent {
 window.customElements.define('page-select', PageSelect);
 
 // reccmp-pack-end
-
 export default PageSelect;

@@ -33,5 +33,4 @@ class SearchOptions extends ReccmpComponent {
 window.customElements.define('search-options', SearchOptions);
 
 // reccmp-pack-end
-
 export default SearchOptions;

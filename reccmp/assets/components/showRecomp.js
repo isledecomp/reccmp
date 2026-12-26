@@ -23,5 +23,4 @@ class ShowRecomp extends ReccmpComponent {
 window.customElements.define('show-recomp', ShowRecomp);
 
 // reccmp-pack-end
-
 export default ShowRecomp;

@@ -27,5 +27,4 @@ class PrevPageButton extends ReccmpComponent {
 window.customElements.define('prev-page-button', PrevPageButton);
 
 // reccmp-pack-end
-
 export default PrevPageButton;

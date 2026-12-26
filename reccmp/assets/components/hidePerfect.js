@@ -23,5 +23,4 @@ class HidePerfect extends ReccmpComponent {
 window.customElements.define('hide-perfect', HidePerfect);
 
 // reccmp-pack-end
-
 export default HidePerfect;

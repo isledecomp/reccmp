@@ -12,7 +12,6 @@
 import { getDataByAddr } from '../globals';
 
 // reccmp-pack-begin
-
 /** @param {MatchingOrMismatchingBlock[]} entries */
 function formatAsm(entries) {
   /** @type {HTMLTableRowElement[]} */
@@ -218,5 +217,4 @@ window.customElements.define('diff-display-options', DiffDisplayOptions);
 window.customElements.define('diff-display', DiffDisplay);
 
 // reccmp-pack-end
-
 export { DiffDisplay, DiffDisplayOptions };

@@ -23,5 +23,4 @@ class HideStub extends ReccmpComponent {
 window.customElements.define('hide-stub', HideStub);
 
 // reccmp-pack-end
-
 export default HideStub;

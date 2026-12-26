@@ -19,7 +19,6 @@ import { global_reccmp_data } from './globals';
 import { ReccmpState } from './state';
 
 // reccmp-pack-begin
-
 class ReccmpProvider extends window.HTMLElement {
   constructor() {
     super();
@@ -75,5 +74,4 @@ class ReccmpProvider extends window.HTMLElement {
 window.customElements.define('reccmp-provider', ReccmpProvider);
 
 // reccmp-pack-end
-
 export { ReccmpProvider };

@@ -24,5 +24,4 @@ class SearchBar extends ReccmpComponent {
 window.customElements.define('search-bar', SearchBar);
 
 // reccmp-pack-end
-
 export default SearchBar;

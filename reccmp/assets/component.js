@@ -3,7 +3,6 @@
 import { ReccmpRegisterEvent } from './events';
 
 // reccmp-pack-begin
-
 class ReccmpComponent extends window.HTMLElement {
   #ready = false;
   /** @type {(() => void) | null} */

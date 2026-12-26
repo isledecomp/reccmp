@@ -10,5 +10,4 @@ class ProgressPercent extends window.HTMLElement {
 window.customElements.define('progress-percent', ProgressPercent);
 
 // reccmp-pack-end
-
 export default ProgressPercent;

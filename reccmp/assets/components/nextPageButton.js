@@ -27,5 +27,4 @@ class NextPageButton extends ReccmpComponent {
 window.customElements.define('next-page-button', NextPageButton);
 
 // reccmp-pack-end
-
 export default NextPageButton;

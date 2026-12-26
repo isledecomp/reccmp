@@ -13,5 +13,4 @@ class PageNumberOf extends ReccmpComponent {
 window.customElements.define('page-number-of', PageNumberOf);
 
 // reccmp-pack-end
-
 export default PageNumberOf;

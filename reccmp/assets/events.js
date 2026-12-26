@@ -1,7 +1,6 @@
 /** @import { ColumnNames, InternalStateCallback } from './types' */
 
 // reccmp-pack-begin
-
 /**
  * Event subclasses must set `eventName`.
  * @template T
@@ -77,7 +76,6 @@ class ReccmpToggleExpandedEvent extends ReccmpEvent {
 }
 
 // reccmp-pack-end
-
 export {
   ReccmpEvent,
   ReccmpFilterTypeEvent,
