@@ -216,7 +216,7 @@ def test_compare_function_stub():
     assert udiff == [
         (
             "@@ -0x0,1 +0x0,1 @@",
-            [{"orig": [("0x0", "nop ")], "recomp": [("0x0", "ret ")]}],
+            [{"orig": [("0x0", "nop")], "recomp": [("0x0", "ret")]}],
         )
     ]
 
@@ -247,7 +247,7 @@ def test_compare_function_diff():
     assert udiff == [
         (
             "@@ -0x0,1 +0x0,1 @@",
-            [{"orig": [("0x0", "nop ")], "recomp": [("0x0", "ret ")]}],
+            [{"orig": [("0x0", "nop")], "recomp": [("0x0", "ret")]}],
         )
     ]
 
@@ -284,7 +284,7 @@ def test_compare_function_effective_match():
                     "orig": [("0x0", "cmp eax, ecx")],
                     "recomp": [("0x0", "cmp ecx, eax")],
                 },
-                {"both": [("0x2", "je 4", "0x2"), ("0x4", "nop ", "0x4")]},
+                {"both": [("0x2", "je 0x0", "0x2"), ("0x4", "nop", "0x4")]},
             ],
         )
     ]

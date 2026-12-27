@@ -41,7 +41,7 @@ def sample_rdiff() -> RawDiffOutput:
         orig_addrs=[0x0],
         recomp_addrs=[0x0],
         orig_text=["xor eax, eax"],
-        recomp_text=["ret "],
+        recomp_text=["ret"],
     )
 
 
@@ -50,7 +50,7 @@ def sample_udiff() -> CombinedDiffOutput:
     return [
         (
             "@@ -0x0,1 +0x0,1 @@",
-            [{"orig": [("0x0", "nop ")], "recomp": [("0x0", "ret ")]}],
+            [{"orig": [("0x0", "nop")], "recomp": [("0x0", "ret")]}],
         )
     ]
 
