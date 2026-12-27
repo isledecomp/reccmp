@@ -2,6 +2,7 @@
 
 from unittest.mock import Mock, patch
 import pytest
+from reccmp.compare.asm.const import JUMP_MNEMONICS
 from reccmp.compare.asm.parse import ParseAsm
 from reccmp.compare.asm.replacement import (
     AddrTestProtocol,
@@ -22,6 +23,9 @@ def sanitize(p: ParseAsm, code: bytes) -> str:
     This is a bridge to a refactored symbolication (sanitization) step that does not use strings as input.
     """
     [inst] = get_disassembler(p.is_32bit).disasm_lite(code, 0x1000)
+    if inst[2] in JUMP_MNEMONICS:
+        return p.sanitize_jump(inst)
+
     _, op_str = p.sanitize(inst)
     return op_str
 

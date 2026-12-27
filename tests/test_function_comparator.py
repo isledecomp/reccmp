@@ -655,8 +655,8 @@ def test_compare_without_distinct_size(
 
     assert diffreport.match_ratio == 1.0
     assert diffreport.diff.codes == [("equal", 0, 1, 0, 1)]
-    assert orig_lines(diffreport.diff) == [(0x0, "nop ")]
-    assert recomp_lines(diffreport.diff) == [(0x0, "nop ")]
+    assert orig_lines(diffreport.diff) == [(0x0, "nop")]
+    assert recomp_lines(diffreport.diff) == [(0x0, "nop")]
 
 
 def test_compare_with_distinct_size(
@@ -698,13 +698,13 @@ def test_compare_with_distinct_size(
         ("delete", 1, 4, 1, 1),
     ]
     assert orig_lines(diffreport.diff) == [
-        (0x0, "nop "),
-        (0x1, "nop "),
-        (0x2, "nop "),
-        (0x3, "ret "),
+        (0x0, "nop"),
+        (0x1, "nop"),
+        (0x2, "nop"),
+        (0x3, "ret"),
     ]
     assert recomp_lines(diffreport.diff) == [
-        (0x0, "nop "),
+        (0x0, "nop"),
     ]
 
 

@@ -9,7 +9,7 @@ placeholder string."""
 import re
 from functools import cache
 from typing_extensions import Buffer
-from .const import JUMP_MNEMONICS, SINGLE_OPERAND_INSTS
+from .const import JUMP_MNEMONICS
 from .instgen import DisasmLiteTuple, InstructGen, SectionType
 from .replacement import AddrTestProtocol, NameReplacementProtocol, OperandType
 
@@ -148,6 +148,31 @@ class ParseAsm:
         value = int(match.group(1), 16)
         return self.indirect_replace(value)
 
+    def sanitize_jump(self, inst: DisasmLiteTuple) -> str:
+        inst_address, inst_size, inst_mnemonic, inst_op_str = inst
+
+        op_str_address = from_hex(inst_op_str)
+        if op_str_address is None:
+            # Displacement
+            if "0x" in inst_op_str:
+                return self.sanitize(inst)[1]
+
+            return inst_op_str
+
+        if inst_mnemonic == "jmp":
+            # The unwind section contains JMPs to other functions.
+            # If we have a name for this address, use it. If not,
+            # do not create a new placeholder. We will instead
+            # fall through to generic jump handling below.
+            potential_name = self.lookup(op_str_address, exact=True)
+            if potential_name is not None:
+                return potential_name
+
+        # Else: this is any jump
+        # Show the jump offset rather than the absolute address
+        jump_displacement = op_str_address - (inst_address + inst_size)
+        return hex(jump_displacement)
+
     def sanitize(self, inst: DisasmLiteTuple) -> tuple[str, str]:
         # pylint: disable=too-many-return-statements
         # For jumps or calls, if the entire op_str is a hex number, the value
@@ -157,7 +182,7 @@ class ParseAsm:
         # Providing the starting address of the function to capstone.disasm has
         # automatically resolved relative offsets to an absolute address.
         # We will have to undo this for some of the jumps or they will not match.
-        inst_address, inst_size, inst_mnemonic, inst_op_str = inst
+        _, _, inst_mnemonic, inst_op_str = inst
 
         if inst_mnemonic == "lcall" and "," in inst_op_str:
             return (
@@ -166,7 +191,7 @@ class ParseAsm:
             )
 
         if (
-            inst_mnemonic in SINGLE_OPERAND_INSTS
+            inst_mnemonic in ("call", "push")
             and (op_str_address := from_hex(inst_op_str)) is not None
         ):
             if inst_mnemonic == "call":
@@ -178,20 +203,6 @@ class ParseAsm:
 
                 # To avoid falling into jump handling
                 return (inst_mnemonic, inst_op_str)
-
-            if inst_mnemonic == "jmp":
-                # The unwind section contains JMPs to other functions.
-                # If we have a name for this address, use it. If not,
-                # do not create a new placeholder. We will instead
-                # fall through to generic jump handling below.
-                potential_name = self.lookup(op_str_address, exact=True)
-                if potential_name is not None:
-                    return (inst_mnemonic, potential_name)
-
-            # Else: this is any jump
-            # Show the jump offset rather than the absolute address
-            jump_displacement = op_str_address - (inst_address + inst_size)
-            return (inst_mnemonic, hex(jump_displacement))
 
         if inst_mnemonic == "call":
             # Special handling for absolute indirect CALL.
@@ -234,18 +245,18 @@ class ParseAsm:
                     # where the hex value could not be an address.
                     # The exception is jumps which are as small as 2 bytes
                     # but are still useful to sanitize.
-                    if "0x" in inst_op_str and (
-                        inst_mnemonic in JUMP_MNEMONICS
-                        or inst_size > 4
-                        or not self.is_32bit
-                    ):
-                        result = self.sanitize(inst)
+                    if not inst_op_str:
+                        line = inst_mnemonic
+                    elif inst_mnemonic in JUMP_MNEMONICS:
+                        line = f"{inst_mnemonic} {self.sanitize_jump(inst)}"
+                    elif "0x" in inst_op_str and (inst_size > 4 or not self.is_32bit):
+                        line = " ".join(self.sanitize(inst))
                     else:
-                        result = (inst_mnemonic, inst_op_str)
+                        line = f"{inst_mnemonic} {inst_op_str}"
 
                     # mnemonic + " " + op_str
                     addrs.append(inst_address)
-                    lines.append(" ".join(result))
+                    lines.append(line)
             elif section.type == SectionType.ADDR_TAB:
                 pointer_mnemonic = "dd" if self.is_32bit else "dw"
                 for ofs, target in section.contents:
