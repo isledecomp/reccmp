@@ -5,7 +5,7 @@ from typing import Callable
 from reccmp.compare.lines import LinesDb
 from reccmp.compare.pinned_sequences import SequenceMatcherWithPins
 from reccmp.compare.asm.fixes import assert_fixup, find_effective_match
-from reccmp.compare.asm.parse import AsmExcerpt, ParseAsm
+from reccmp.compare.asm.parse import AsmExcerpt, ParseAsm, disassemble
 from reccmp.compare.asm.replacement import (
     AddrTestProtocol,
     OperandType,
@@ -99,7 +99,6 @@ class FunctionComparator:
                 create_bin_lookup(self.orig_bin),
                 partial(get_name_for_offset, self.types),
             ),
-            is_32bit=self.is_32bit,
         )
         self.recomp_sanitize = ParseAsm(
             addr_test=create_valid_addr_lookup(
@@ -111,7 +110,6 @@ class FunctionComparator:
                 create_bin_lookup(self.recomp_bin),
                 partial(get_name_for_offset, self.types),
             ),
-            is_32bit=self.is_32bit,
         )
 
     def _source_ref_of_recomp_addr(self, recomp_addr: int | None) -> str | None:
@@ -165,8 +163,11 @@ class FunctionComparator:
         except IndexError:
             pass
 
-        orig_combined = self.orig_sanitize.parse_asm(orig_raw, match.orig_addr)
-        recomp_combined = self.recomp_sanitize.parse_asm(recomp_raw, match.recomp_addr)
+        orig_dis = disassemble(orig_raw, match.orig_addr, self.is_32bit)
+        recomp_dis = disassemble(recomp_raw, match.recomp_addr, self.is_32bit)
+
+        orig_combined = self.orig_sanitize.symbolicate(orig_dis)
+        recomp_combined = self.recomp_sanitize.symbolicate(recomp_dis)
 
         # Check for assert calls only if we expect to find them
         if has_asserts(self.orig_bin):

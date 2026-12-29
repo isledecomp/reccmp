@@ -1,32 +1,16 @@
-import enum
-import re
 from collections import Counter
 from functools import partial
 from typing import Callable, Mapping
 from typing_extensions import Buffer
-from reccmp.compare.asm.const import JUMP_MNEMONICS
-from reccmp.compare.asm.instgen import (
-    InstructGen,
-    SectionType,
-)
+from reccmp.compare.asm.parse import RefType, disassemble
 from reccmp.formats import Image
 from reccmp.types import EntityType, ImageId
 from reccmp.compare.db import EntityDb
-
-
-class RefType(enum.Enum):
-    READ = enum.auto()
-    WRITE = enum.auto()
-    CALL = enum.auto()
-
 
 Xref = tuple[int, RefType]
 
 
 FunctionXrefMap = Mapping[int, tuple[Xref, ...]]
-
-
-ADDR_REGEX = re.compile(r"0x[0-9a-f]{6,8}")
 
 
 class XrefCollector:
@@ -40,34 +24,31 @@ class XrefCollector:
         self.is_entity = is_entity
         self.seen_addrs = []
 
-    def _append_addrs(self, text: str, ref_type: RefType):
-        for hex_str in ADDR_REGEX.findall(text):
-            addr = int(hex_str, 16)
-            if self.is_entity(addr):
-                self.seen_addrs.append((addr, ref_type))
-
     def analyze(self, data: Buffer, start_addr: int):
-        ig = InstructGen(bytes(data), start_addr, True)
+        dis = disassemble(bytes(data), start_addr)
 
-        for section in ig.sections:
-            if section.type == SectionType.CODE:
-                for inst in section.contents:
-                    inst_mnemonic, inst_op_str = inst[2:]
-                    if inst_mnemonic == "ret":
-                        break
+        # Capstone disassembles the entire input chunk regardless.
+        # We may read past the end of a short function, so stop looking for references if we hit a `ret`.
+        ret_addr = next(
+            (
+                addr
+                for addr, line in zip(dis.addrs, dis.lines)
+                if line == "ret" or line.startswith("ret ")
+            ),
+            None,
+        )
 
-                    if inst_mnemonic in JUMP_MNEMONICS:
-                        continue
+        for inst_address, value, _, ref_type in dis.possible_refs:
+            if ret_addr is not None and inst_address > ret_addr:
+                break
 
-                    if inst_mnemonic in ("call",):
-                        self._append_addrs(inst_op_str, RefType.CALL)
-                        # self._append_addrs(inst_op_str, RefType.READ)
-                    elif inst_mnemonic in ("mov", "fstp"):
-                        dst_operand, _, src_operand = inst_op_str.partition(", ")
-                        self._append_addrs(dst_operand, RefType.WRITE)
-                        self._append_addrs(src_operand, RefType.READ)
-                    else:
-                        self._append_addrs(inst_op_str, RefType.READ)
+            # TODO: We use different rules to decide which references are real.
+            # Here the rule is that the address must be at least 6 hex digits.
+            if ref_type == RefType.JUMP or value < 0x100000:
+                continue
+
+            if self.is_entity(value):
+                self.seen_addrs.append((value, ref_type))
 
 
 def get_function_sample_size(db: EntityDb, image_id: ImageId, addr: int) -> int:
