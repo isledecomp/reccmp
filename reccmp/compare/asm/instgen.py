@@ -25,7 +25,7 @@ The fields are:
     - op_str (all operands, comma-delimited)
 """
 
-switch_displacement_regex = re.compile(r"\w+ ptr (?:cs\:)?\[.+\+ (0x[0-9a-f]+)\]")
+switch_displacement_regex = re.compile(r"\w+ ptr (?:cs\:)?\[.+([+-]) (0x[0-9a-f]+)\]")
 
 displacement_regex = re.compile(r".*\+ (0x[0-9a-f]+)\]")
 
@@ -182,11 +182,13 @@ class InstructGen:
 
         # If this is jumping into a table of addresses, save the destination
         elif (match := switch_displacement_regex.match(op_str)) is not None:
-            value = int(match.group(1), 16)
+            sign, displacement = match.groups()
+            value = int(sign + displacement, 16)
 
             if not self.is_32bit:
                 code_seg_mask = self.start & 0xFFFF0000
-                value += code_seg_mask
+                # Convert signed 16-bit value to unsigned.
+                value = code_seg_mask + (value & 0xFFFF)
 
             self._insert_confirmed_addr(value, SectionType.ADDR_TAB)
 
