@@ -40,16 +40,22 @@ def read_sizerefs(pdb: PDBStreams) -> list[SizeRefEntry]:
     (version,) = unpack_from("<I", sc_data)
     if version == SectionContributionVersion.V2:
         # struct SC2
-        records = iter_unpack("<H2x2I4xH2x12x", sc_data[4:])
+        records = iter_unpack("<H2x3IH2x12x", sc_data[4:])
     elif version == SectionContributionVersion.V60:
         # struct SC
-        records = iter_unpack("<H2x2I4xH2x8x", sc_data[4:])
+        records = iter_unpack("<H2x3IH2x8x", sc_data[4:])
     else:
         # struct SC40
-        records = iter_unpack("<H2x2I4xH2x", sc_data)
+        records = iter_unpack("<H2x3IH2x", sc_data)
 
     return [
         # Use 1-based module id to match cvdump output.
-        SizeRefEntry(module=module + 1, section=section, offset=offset, size=size)
-        for section, offset, size, module in records
+        SizeRefEntry(
+            module=module + 1,
+            section=section,
+            offset=offset,
+            size=size,
+            flags=flags,
+        )
+        for section, offset, size, flags, module in records
     ]
