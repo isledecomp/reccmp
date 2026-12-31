@@ -75,6 +75,7 @@ class SizeRefEntry(NamedTuple):
     section: int
     offset: int
     size: int
+    flags: int
 
 
 class GdataEntry(NamedTuple):
@@ -192,6 +193,7 @@ class CvdumpParser:
                     section=int(match.group("section"), 16),
                     offset=int(match.group("offset"), 16),
                     size=int(match.group("size"), 16),
+                    flags=int(match.group("flags"), 16),
                 )
             )
 
